@@ -1,6 +1,6 @@
-const C = 'saghe-v7', CONDIVISI = 'saghe-condivisi';
-const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'schede.js', 'd20.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'img/archivio.jpg',
-  'lib/pdf.min.js', 'lib/pdf.worker.min.js', 'lib/font/asc700.woff2', 'lib/font/as400.woff2', 'lib/font/as500.woff2', 'lib/font/as700.woff2',
+const C = 'saghe-v8', CONDIVISI = 'saghe-condivisi';
+const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'schede.js', 'sincro.js', 'd20.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'img/archivio.jpg',
+  'lib/pdf.min.js', 'lib/firebase.js', 'lib/pdf.worker.min.js', 'lib/font/asc700.woff2', 'lib/font/as400.woff2', 'lib/font/as500.woff2', 'lib/font/as700.woff2',
   ...['FoxitDingbats.pfb', 'FoxitFixed.pfb', 'FoxitFixedBold.pfb', 'FoxitFixedBoldItalic.pfb', 'FoxitFixedItalic.pfb', 'FoxitSerif.pfb', 'FoxitSerifBold.pfb', 'FoxitSerifBoldItalic.pfb', 'FoxitSerifItalic.pfb', 'FoxitSymbol.pfb', 'LiberationSans-Bold.ttf', 'LiberationSans-BoldItalic.ttf', 'LiberationSans-Italic.ttf', 'LiberationSans-Regular.ttf'].map(f => 'lib/standard_fonts/' + f)];
 self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(SHELL.map(f => new Request(f, {cache: 'reload'})))).then(() => self.skipWaiting())));
 // tocca solo le proprie copie: sullo stesso indirizzo vivono anche il Tavolo e le altre app

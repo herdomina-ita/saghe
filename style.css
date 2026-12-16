@@ -149,3 +149,4 @@ dialog:focus{outline:none}
 .grup>summary h3{font-size:22px;flex:1}.grup>summary span{color:var(--soft)}.grup[open]>summary{margin-bottom:12px}
 @media(max-width:1100px){.tsaga:has(.due-sch){grid-template-columns:minmax(0,300px) minmax(0,1fr)}.due-sch{grid-column:1/-1;flex-direction:row}.due-sch a{flex:1}}
 @media(max-width:820px){.tsaga:has(.due-sch){grid-template-columns:minmax(0,1fr)}.due-sch{flex-direction:column}.due-sch a{min-height:70px;flex:none}}
+.sinc{color:var(--soft);margin-top:10px}.sinc:empty{display:none}

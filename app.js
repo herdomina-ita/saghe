@@ -1,6 +1,7 @@
 /* Il Diario delle Avventure: archivio dei PDF delle saghe. Tutto resta sul dispositivo (IndexedDB). */
 import {estrai, chiave as chiaveNome, VERS} from './schede.js';
-const REV = 7;
+import * as Sinc from './sincro.js';
+const REV = 8;
 const TIPI = ['Avventura', 'Libro del Master', 'Atlante', 'PNG e mostri', 'Mappe', 'Materiale per i giocatori', 'Altro'];
 const EDIZ = ['3.5', '5', '5.5', 'Altro'];
 const STATI = ['Da iniziare', 'In corso', 'Conclusa'];
@@ -29,20 +30,28 @@ const ic = {
 let tT; const toast = t => { const e = $('.toast'); e.textContent = t; e.classList.add('on'); clearTimeout(tT); tT = setTimeout(() => e.classList.remove('on'), 2800); };
 
 /* ---------- archivio sul dispositivo ---------- */
-const STORE = ['saghe', 'volumi', 'file', 'testi', 'note'];
+const STORE = ['saghe', 'volumi', 'file', 'testi', 'note', 'sinc'];
 let _db; const apri = () => _db ||= new Promise((ok, ko) => {
-  const r = indexedDB.open('diario-saghe', 1);
-  r.onupgradeneeded = () => STORE.forEach(s => r.result.createObjectStore(s, {keyPath: 'id'}));
+  const r = indexedDB.open('diario-saghe', 2);
+  r.onupgradeneeded = () => STORE.forEach(s => r.result.objectStoreNames.contains(s) || r.result.createObjectStore(s, {keyPath: 'id'}));
   r.onsuccess = () => { r.result.onversionchange = () => r.result.close(); ok(r.result); }; r.onerror = () => ko(r.error);
 });
 const rq = r => new Promise((ok, ko) => { r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); });
 const tutti = async s => rq((await apri()).transaction(s).objectStore(s).getAll());
 const uno = async (s, id) => rq((await apri()).transaction(s).objectStore(s).get(id));
 // scrive più cose insieme: o tutte o nessuna
-const scrivi = async (metti, togli = []) => {
+// e segna che cosa è cambiato e quando, per la sincronizzazione (opz.remoto: arriva già da lì; opz.pos: solo punto di lettura e segnalibri)
+const scrivi = async (metti, togli = [], opz = {}) => {
   const d = await apri(), t = d.transaction(STORE, 'readwrite');
   for (const [s, v] of metti) t.objectStore(s).put(v);
   for (const [s, id] of togli) t.objectStore(s).delete(id);
+  if (!opz.remoto) {
+    const K = new Map(), z = t.objectStore('sinc'), ora = Date.now();
+    for (const [s, v] of metti) { if (s === 'saghe' || s === 'note') K.set(s + '/' + v.id, 0); if (s === 'volumi') { if (!opz.pos) K.set('volumi/' + v.id, 0); K.set('pos/' + v.id, 0); } }
+    for (const [s, id] of togli) { if (s === 'saghe' || s === 'note' || s === 'volumi') K.set(s + '/' + id, 1); if (s === 'volumi') K.set('pos/' + id, 1); }
+    for (const [k, via] of K) { const g = z.get(k); g.onsuccess = () => z.put({su: 0, ...g.result, id: k, t: Math.max(ora, ((g.result || {}).t || 0) + 1), via}); }
+    if (K.size) Sinc.modificato(opz.pos ? 12000 : 3000);
+  }
   return new Promise((ok, ko) => { t.oncomplete = () => ok(); t.onabort = t.onerror = () => ko(t.error); });
 };
 const erroreSpazio = e => e && e.name === 'QuotaExceededError' ? 'Non c\'è più spazio sul dispositivo per salvare questo PDF.' : 'Non riesco a salvare: ' + (e && e.message || e);
@@ -172,7 +181,7 @@ const modSaga = s => {
     try { await scrivi([['saghe', {...s, titolo: tt, edizione: $('#me', d).value, livelli: $('#ml', d).value.trim(), stato: $('#ms', d).value, descr: $('#md', d).value.trim(), cop}]]); } catch (x) { $('[data-e]', d).textContent = erroreSpazio(x); return; }
     await carica(); d.close(); if (n) location.hash = '#/avventura/' + s.id; else mostra(); };
   if (!n) $('[data-elim]', d).onclick = async () => { const V = volDi(s.id), N = D.note.filter(x => x.sagaId === s.id);
-    if (!await conferma('Eliminare «' + s.titolo + '»?', `Spariscono da questo dispositivo anche ${num(V.length, 'PDF', 'PDF')} e ${num(N.length, 'nota', 'note')}. Non si può annullare.`, 'Elimina l\'avventura')) return;
+    if (!await conferma('Eliminare «' + s.titolo + '»?', `Spariscono anche ${num(V.length, 'PDF', 'PDF')} e ${num(N.length, 'nota', 'note')}. ${Sinc.stato().email ? 'Vale per tutti i tuoi dispositivi. ' : ''}Non si può annullare.`, 'Elimina l\'avventura')) return;
     await scrivi([], [['saghe', s.id], ...V.flatMap(v => [['volumi', v.id], ['file', v.id], ['testi', v.id]]), ...N.map(x => ['note', x.id])]); testiC = null; await carica(); d.close(); location.hash = '#/avventure'; };
 };
 
@@ -183,7 +192,7 @@ const modVol = v => {
    <div class="row fine"><button class="pri">Salva</button><button type="button" data-sc>Scarica il PDF</button><button type="button" class="del" data-elim>Elimina</button><button type="button" data-chiudi>Annulla</button></div></form>`);
   $('form', d).onsubmit = async e => { e.preventDefault(); const t = $('#vt', d).value.trim(); if (!t) return; await scrivi([['volumi', {...v, titolo: t, tipo: $('#vk', d).value, sagaId: $('#vs', d).value, ordine: parseFloat($('#vo', d).value) || 0}]]); await carica(); d.close(); mostra(); };
   $('[data-sc]', d).onclick = async () => scarica(new Blob([(await uno('file', v.id)).buf], {type: 'application/pdf'}), v.titolo.replace(/[\\/:*?"<>|]+/g, ' ') + '.pdf');
-  $('[data-elim]', d).onclick = async () => { if (!await conferma('Eliminare «' + v.titolo + '»?', 'Il PDF, i suoi segnalibri e il punto di lettura spariscono da questo dispositivo. Non si può annullare.', 'Elimina il PDF')) return; await scrivi([], [['volumi', v.id], ['file', v.id], ['testi', v.id]]); testiC = null; await carica(); d.close(); mostra(); };
+  $('[data-elim]', d).onclick = async () => { if (!await conferma('Eliminare «' + v.titolo + '»?', 'Il PDF, i suoi segnalibri e il punto di lettura spariscono. Non si può annullare.', 'Elimina il PDF')) return; await scrivi([], [['volumi', v.id], ['file', v.id], ['testi', v.id]]); testiC = null; await carica(); d.close(); mostra(); };
 };
 
 const modNota = (sid, x, rif, fatto = mostra) => {
@@ -219,7 +228,7 @@ const ripristina = async f => {
 };
 const impostazioni = async () => {
   let sp = ''; try { const e = await navigator.storage.estimate(); sp = `Il diario occupa circa ${peso(D.volumi.reduce((a, v) => a + v.peso, 0))}; il browser gli lascia fino a ${peso(e.quota)}.`; } catch (_) {}
-  const d = finestra(`<h2>Copia di sicurezza</h2><p class="soft">PDF, note e segnalibri stanno solo su questo dispositivo. Con la copia li conservi in un unico file e li porti su un altro telefono o sul PC, dove li riprendi con «Ripristina copia». ${sp}</p><div class="row fine"><button class="pri" data-c ${D.saghe.length ? '' : 'disabled'}>Crea la copia</button><button data-chiudi>Chiudi</button></div>`);
+  const d = finestra(`<h2>Copia di sicurezza</h2><p class="soft">La copia mette PDF, note, segnalibri e schede in un unico file da conservare. Lo riprendi quando vuoi, anche su un altro dispositivo, con «Ripristina copia». ${sp}</p><div class="row fine"><button class="pri" data-c ${D.saghe.length ? '' : 'disabled'}>Crea la copia</button><button data-chiudi>Chiudi</button></div>`);
   $('[data-c]', d).onclick = async e => { e.target.disabled = true; try { await copia(); d.close(); } catch (x) { console.error(x); toast('Non riesco a creare la copia.'); e.target.disabled = false; } };
 };
 
@@ -230,14 +239,22 @@ const ultimo = vs => vs.filter(v => v.letto).sort((a, b) => b.letto - a.letto)[0
 const perc = v => v.n < 2 ? (v.letto ? 100 : 0) : Math.round((v.pagina - 1) / (v.n - 1) * 100);
 const formCerca = (q, t) => `<form class="cerca" data-cerca><input type="search" name="q" aria-label="${t}" placeholder="${t}" value="${esc(q)}"><button class="oro" aria-label="Cerca">${ic.cerca}</button></form>`;
 
-const home = () => `<main class="band"><header class="testa"><p class="rev">Revisione ${REV}</p><div class="top"><h1>Il Diario delle Avventure</h1><div class="row"><button data-az="copia">Copia di sicurezza</button><button data-az="ripristina">Ripristina copia</button></div></div></header>
+const sincBot = () => Sinc.stato().email ? 'Account' : 'Accedi con Google';
+const sincTxt = () => { const s = Sinc.stato(); return esc(s.testo || (!s.email ? '' : s.stato === 'offline' ? 'Senza rete: le modifiche partono appena torni in linea.' : s.quando ? 'Sincronizzato con ' + s.email : 'Collegato come ' + s.email)); };
+const aggSinc = () => { $$('[data-sinc=bot]').forEach(e => e.textContent = sincBot()); $$('[data-sinc=txt]').forEach(e => e.innerHTML = sincTxt()); };
+const account = async () => {
+  if (!Sinc.stato().email) { try { await Sinc.entra(); } catch (e) { console.error(e); const c = e && e.code || ''; if (/popup-closed|cancelled-popup/.test(c)) return; finestra(`<h2>Accesso non riuscito</h2><p class="soft">${/popup-blocked/.test(c) ? 'Il browser ha bloccato la finestra di Google. Consenti i popup per questo sito e riprova.' : /network/.test(c) ? 'Manca la rete. Riprova quando sei in linea.' : /unauthorized-domain/.test(c) ? 'Firebase non riconosce ancora questo indirizzo fra i domini autorizzati.' : 'Google non ha completato l\'accesso. Riprova fra poco.'}</p><div class="row fine"><button data-chiudi>Chiudi</button></div>`); } return; }
+  const d = finestra(`<h2>Sincronizzazione</h2><p class="soft">Sei collegato come ${esc(Sinc.stato().email)}. Avventure, PDF, note, segnalibri e schede sono uguali su tutti i dispositivi dove entri con questo account.</p><p data-sinc="txt" style="margin-top:12px">${sincTxt()}</p><div class="row fine"><button class="pri" data-ora>Sincronizza ora</button><button data-esci>Esci dall'account</button><button data-chiudi>Chiudi</button></div>`);
+  $('[data-ora]', d).onclick = () => { d.close(); Sinc.sincronizza(); }; $('[data-esci]', d).onclick = async () => { d.close(); await Sinc.esci(); toast('Sei uscito. Le avventure restano su questo dispositivo.'); };
+};
+const home = () => `<main class="band"><header class="testa"><p class="rev">Revisione ${REV}</p><div class="top"><h1>Il Diario delle Avventure</h1><div class="row"><button data-az="copia">Copia di sicurezza</button><button data-az="ripristina">Ripristina copia</button><button class="oro" data-az="account" data-sinc="bot">${sincBot()}</button></div></div><p class="sinc" data-sinc="txt" role="status">${sincTxt()}</p></header>
   <section class="eroe"><div class="fig"></div><div class="txt"><h2>Tutte le tue avventure in un posto solo</h2><p>Ogni avventura con i suoi PDF e le tue note: il diario cerca una parola in tutti insieme e ricorda dove eri arrivato. Funziona anche senza rete.</p><a class="btn pri" href="#/avventure">Apri avventura</a></div></section>
   ${D.volumi.length ? `<h2 class="sez">Cerca in tutte le avventure</h2>${formCerca('', 'Un nome, un luogo, un mostro…')}` : ''}</main>`;
 const pagSaghe = () => {
   const f = s => Math.max(s.creata, ...volDi(s.id).map(v => Math.max(v.letto, v.aggiunto))), S = [...D.saghe].sort((a, b) => f(b) - f(a));
-  return `<main class="band"><header class="testa"><div class="top"><a class="btn" href="#/">${ic.ind}Inizio</a>${S.length ? `<button class="pri" data-az="nuovaSaga">${ic.piu}Nuova avventura</button>` : ''}</div></header><h1 style="margin-bottom:20px">Le avventure</h1>
+  return `<main class="band"><header class="testa"><div class="top"><a class="btn" href="#/">${ic.ind}Inizio</a>${S.length ? `<button class="pri" data-az="nuovaSaga">${ic.piu}Nuova avventura</button>` : ''}</div><p class="sinc" data-sinc="txt" role="status">${sincTxt()}</p></header><h1 style="margin-bottom:20px">Le avventure</h1>
   ${S.length ? `<div class="shelf">${S.map(s => { const V = volDi(s.id); return `<a class="tome" href="#/avventura/${s.id}">${coper(s, V[0], edTxt(s))}<div class="body"><h3>${esc(s.titolo)}</h3>${s.descr ? `<p class="soft">${esc(s.descr)}</p>` : ''}<ul class="facts"><li>${esc(s.stato)}</li><li>${num(V.length, 'PDF', 'PDF')}</li>${V.length ? `<li>${num(V.reduce((a, v) => a + v.n, 0), 'pagina', 'pagine')}</li>` : ''}${s.livelli ? `<li>Livelli ${esc(s.livelli)}</li>` : ''}</ul><div class="go"><span>Apri avventura</span></div></div></a>`; }).join('')}</div>`
-    : `<div class="vuoto"><p>Ancora nessuna avventura. Creane una, poi mettici dentro i suoi PDF.</p><button class="pri" data-az="nuovaSaga">${ic.piu}Crea la prima avventura</button></div>`}</main>`;
+    : `<div class="vuoto"><p>Ancora nessuna avventura. Creane una, poi mettici dentro i suoi PDF.</p><button class="pri" data-az="nuovaSaga">${ic.piu}Crea la prima avventura</button>${Sinc.stato().email ? '' : `<p style="margin-top:18px">Ne hai già su un altro dispositivo?</p><button class="oro" data-az="account">Accedi con Google</button>`}</div>`}</main>`;
 };
 
 const pagSaga = id => {
@@ -308,7 +325,7 @@ const contaSchede = async sid => { for (const k of Object.keys(SCH)) { const e =
 /* ---------- lettore ---------- */
 let L = null; const mis = document.createElement('canvas').getContext('2d');
 const chiudiLett = () => { if (!L) return; L.vivo = false; L.oss && L.oss.disconnect(); L.ro && L.ro.disconnect(); clearTimeout(L.tS); salvaPos(L); L.doc && L.doc.destroy(); L = null; };
-const salvaPos = l => { if (!l || !l.pronto) return; const i = D.volumi.findIndex(v => v.id === l.v.id); if (i < 0) return; const v = D.volumi[i]; Object.assign(v, {pagina: l.p, frac: l.f, letto: Date.now()}); scrivi([['volumi', v]]).catch(console.error); };
+const salvaPos = l => { if (!l || !l.pronto) return; const i = D.volumi.findIndex(v => v.id === l.v.id); if (i < 0) return; const v = D.volumi[i]; Object.assign(v, {pagina: l.p, frac: l.f, letto: Date.now()}); scrivi([['volumi', v]], [], {pos: 1}).catch(console.error); };
 const leggi = async (id, pag, q) => {
   const v = vol(id); if (!v) { $('#app').innerHTML = nulla('Questo PDF non c\'è più.'); return; }
   const l = L = {v, p: pag || v.pagina, f: pag ? 0 : v.frac || 0, q: q || '', z: 1, vivo: true, pag: new Map(), tab: 'indice'};
@@ -365,7 +382,7 @@ const leggi = async (id, pag, q) => {
   $('#lett').addEventListener('click', async e => { const b = e.target.closest('[data-l]'); if (!b) return; const a = b.dataset.l;
     if (a === 'indice' || a === 'cerca') { if (!cass.hidden && l.tab === a) cass.hidden = true; else cassetto(a); }
     if (a === 'piu' || a === 'meno') { l.z = Math.max(1, Math.min(4, l.z * (a === 'piu' ? 1.35 : 1 / 1.35))); if (l.z < 1.05) l.z = 1; disponi(); }
-    if (a === 'segna') { const on = v.segnalibri.includes(l.p); v.segnalibri = on ? v.segnalibri.filter(p => p !== l.p) : [...v.segnalibri, l.p].sort((x, y) => x - y); await scrivi([['volumi', v]]); stato(); toast(on ? 'Segnalibro tolto' : 'Segnalibro a pagina ' + l.p); if (!cass.hidden && l.tab === 'segni') cassetto(); }
+    if (a === 'segna') { const on = v.segnalibri.includes(l.p); v.segnalibri = on ? v.segnalibri.filter(p => p !== l.p) : [...v.segnalibri, l.p].sort((x, y) => x - y); await scrivi([['volumi', v]], [], {pos: 1}); stato(); toast(on ? 'Segnalibro tolto' : 'Segnalibro a pagina ' + l.p); if (!cass.hidden && l.tab === 'segni') cassetto(); }
     if (a === 'nota') modNota(v.sagaId, null, {volId: id, pag: l.p}, () => {});
     if (a === 'vai') { const d = finestra(`<form method="dialog"><h2>Vai a pagina</h2><label for="gp">Da 1 a ${v.n}</label><input id="gp" type="number" inputmode="numeric" min="1" max="${v.n}" required value="${l.p}"><div class="row fine"><button class="pri">Vai</button><button type="button" data-chiudi>Annulla</button></div></form>`); $('#gp', d).select(); $('form', d).onsubmit = () => vai(+$('#gp', d).value); }
   });
@@ -385,7 +402,7 @@ const mostra = async () => {
 addEventListener('hashchange', async () => { await mostra(); scrollTo(0, 0); });
 addEventListener('pagehide', () => salvaPos(L)); document.addEventListener('visibilitychange', () => { if (document.hidden) salvaPos(L); });
 $('#app').addEventListener('submit', e => { const f = e.target.closest('[data-cerca]'); if (!f || e.defaultPrevented) return; e.preventDefault(); const q = $('input', f).value.trim(); if (q) location.hash = '#/cerca?q=' + encodeURIComponent(q) + (f.dataset.cerca ? '&s=' + f.dataset.cerca : ''); });
-$('#app').addEventListener('click', e => { const b = e.target.closest('[data-az]'); if (!b) return; const id = b.dataset.id; ({importa: () => $('#scegli').click(), copia: impostazioni, ripristina: () => $('#scegliCopia').click(), nuovaSaga: () => modSaga(), modSaga: () => modSaga(saga(id)), modVol: () => modVol(vol(id)), nuovaNota: () => modNota(id), modScheda: () => modScheda(id, b.dataset.tipo, b.dataset.k), nuovaScheda: () => modScheda(id, b.dataset.tipo), modNota: () => { const n = D.note.find(x => x.id === id); modNota(n.sagaId, n); }})[b.dataset.az](); });
+$('#app').addEventListener('click', e => { const b = e.target.closest('[data-az]'); if (!b) return; const id = b.dataset.id; ({importa: () => $('#scegli').click(), account, copia: impostazioni, ripristina: () => $('#scegliCopia').click(), nuovaSaga: () => modSaga(), modSaga: () => modSaga(saga(id)), modVol: () => modVol(vol(id)), nuovaNota: () => modNota(id), modScheda: () => modScheda(id, b.dataset.tipo, b.dataset.k), nuovaScheda: () => modScheda(id, b.dataset.tipo), modNota: () => { const n = D.note.find(x => x.id === id); modNota(n.sagaId, n); }})[b.dataset.az](); });
 $('#app').addEventListener('toggle', e => { const k = e.target.dataset && e.target.dataset.k; if (k && !e.target.dataset.auto) aperti[e.target.open ? 'add' : 'delete'](k); }, true);
 $('#app').addEventListener('input', e => { if (!e.target.matches('[data-filtra]')) return; const q = piatto(e.target.value.trim()), F = $$('.sch'); let n = 0; F.forEach(x => { const si = !q || x.dataset.cercaIn.includes(q); x.hidden = !si; n += si; }); $$('.grup').forEach(x => { x.hidden = !$('.sch:not([hidden])', x); x.dataset.auto = 1; x.open = q ? true : aperti.has(x.dataset.k) || $$('.grup').length === 1; setTimeout(() => delete x.dataset.auto, 60); }); $$('.gsch').forEach(x => x.hidden = !$('.sch:not([hidden])', x)); $('[data-vuoto]').hidden = n > 0; });
 $('#scegli').onchange = e => { const f = [...e.target.files]; e.target.value = ''; importa(f); };
@@ -400,4 +417,7 @@ try { await carica(); await mostra(); } catch (e) { console.error(e); $('#app').
 setTimeout(() => { boot.classList.add('via'); setTimeout(() => boot.remove(), 550); }, Math.max(0, 900 - (Date.now() - t0)));
 // è arrivata una revisione nuova: ricarica da solo, ma non mentre leggi o scrivi
 if ('serviceWorker' in navigator && navigator.serviceWorker.controller) { let fatto = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (fatto || L || $('dialog')) return; fatto = true; location.reload(); }); }
+Sinc.avvia({tutti, uno, scrivi, cambia: aggSinc,
+  occupato: () => !!(L || $('dialog') || (document.activeElement && document.activeElement.matches('input,textarea') && document.activeElement.value)),
+  dopo: async () => { testiC = null; await carica(); if (!L && !$('dialog')) await mostra(); }}).catch(e => console.error('sincronizzazione non disponibile', e));
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(r => r.active && r.active.postMessage('riempi')).catch(console.error);
