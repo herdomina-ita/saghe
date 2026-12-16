@@ -6,7 +6,11 @@ const PEZZO = 700000, COLL = ['saghe', 'volumi', 'pos', 'note'], campiPos = ['pa
 let F, auth, db, A, utente = null, corsa = null, ancora = false;
 const S = {stato: 'fuori', testo: '', quando: 0}; // fuori, pronto, lavoro, errore, offline
 const dire = (stato, testo = '') => { S.stato = stato; S.testo = testo; A.cambia(S); };
-export const stato = () => ({...S, email: utente && utente.email});
+export const stato = () => ({...S, email: utente && utente.email, prop: mio()});
+const mio = () => !!utente && (utente.email || '').toLowerCase() === PROPRIETARIO;
+// per mandare e ricevere avventure: vale per qualunque account Google, non solo per il proprietario
+export const rete = () => utente && {F, db, io: utente.email.toLowerCase(), prop: mio()};
+export const errore = e => spiega(e);
 
 const gz = async (u, verso) => new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(verso ? new CompressionStream('gzip') : new DecompressionStream('gzip'))).arrayBuffer());
 const rif = (c, id) => F.doc(db, 'diario', utente.uid, c, id);
@@ -18,20 +22,21 @@ export const avvia = async app => {
   const a = F.initializeApp(CONF, 'diario'); auth = F.getAuth(a); db = F.getFirestore(a);
   if (window.PROVA_FIREBASE && location.hostname === 'localhost') { F.connectAuthEmulator(auth, 'http://127.0.0.1:9199', {disableWarnings: true}); F.connectFirestoreEmulator(db, '127.0.0.1', 8180); window.PROVA_FIREBASE({F, auth}); }
   F.onAuthStateChanged(auth, async u => {
-    if (u && (u.email || '').toLowerCase() !== PROPRIETARIO) { await F.signOut(auth); dire('fuori', 'La sincronizzazione è riservata all\'account ' + PROPRIETARIO + '.'); return; }
-    utente = u; if (u) { dire('pronto'); sincronizza(); } else if (S.stato !== 'fuori' || !S.testo) dire('fuori');
+    utente = u && u.email ? u : null; if (utente) { S.quando = 0; dire('pronto'); sincronizza(); } else if (S.stato !== 'fuori' || !S.testo) dire('fuori');
   });
   addEventListener('online', () => sincronizza()); addEventListener('offline', () => utente && dire('offline'));
   document.addEventListener('visibilitychange', () => { if (!document.hidden) sincronizza(); });
   setInterval(() => { if (!document.hidden) sincronizza(); }, 90000);
 };
-export const entra = async () => { const p = new F.GoogleAuthProvider(); p.setCustomParameters({prompt: 'select_account', login_hint: PROPRIETARIO}); S.testo = ''; await F.signInWithPopup(auth, p); };
+export const entra = async () => { const p = new F.GoogleAuthProvider(); p.setCustomParameters({prompt: 'select_account'}); S.testo = ''; await F.signInWithPopup(auth, p); };
 export const esci = async () => { await F.signOut(auth); };
 let tM; export const modificato = (fra = 4000) => { clearTimeout(tM); tM = setTimeout(() => sincronizza(), fra); };
 
 export const sincronizza = () => {
   if (!utente || !A) return Promise.resolve();
   if (navigator.onLine === false) { dire('offline'); return Promise.resolve(); }
+  if (A.arrivi) A.arrivi();
+  if (!mio()) { dire('pronto'); return Promise.resolve(); } // gli altri account ricevono e mandano, ma il loro diario resta sul dispositivo
   if (corsa) { ancora = true; return corsa; }
   return corsa = giro().then(() => { S.quando = Date.now(); dire('pronto'); }, e => { console.error(e); if (utente) dire(navigator.onLine === false ? 'offline' : 'errore', spiega(e)); else dire('fuori'); }).finally(() => { corsa = null; if (ancora) { ancora = false; modificato(1500); } });
 };

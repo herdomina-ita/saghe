@@ -181,3 +181,6 @@ dialog.mostro{width:min(680px,calc(100vw - 24px))}.mostro .ru{color:var(--ottone
 @media(max-width:420px){.car6{grid-template-columns:repeat(3,1fr)}}
 .stat p{white-space:pre-line}
 main p.soft a{color:var(--ottone)}
+.pref{border:1px solid var(--filo);border-radius:14px;background:#1c1612;padding:16px 18px}.pref p{margin:0 0 10px;max-width:105ch;line-height:1.5;color:#e9dcc2}.pref .row{margin-top:4px}
+.arrivo{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;margin:0 0 18px;padding:16px 18px;border:1px solid var(--brace);border-radius:14px;background:linear-gradient(180deg,#33200f,#1d140c)}.arrivo h2{margin:0;font-size:24px}.arrivo p{margin:4px 0 0}.arrivo .err:empty{display:none}
+.inv li{display:flex;justify-content:space-between;align-items:center;gap:12px}.inv button{flex:none}
