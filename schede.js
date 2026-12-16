@@ -1,6 +1,7 @@
 /* Ricava dal PDF i personaggi e i luoghi, leggendo com'è impaginato: caratteri, titoli, tabelle.
    Riconosce: «Nome — ruolo.», le schede sotto i capitoli dei PNG, le tabelle «Luogo / Chi c'è», gli elenchi «Nome: …» sotto le città. */
-export const VERS = 1;
+import {racconta} from './racconto.js';
+export const VERS = 2;
 const pl = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’`]/g, "'").toLowerCase();
 const pul = s => s.replace(/\\~/g, '~').replace(/\s+/g, ' ').replace(/\s+([,.;:!?»)])/g, '$1').replace(/([«(])\s+/g, '$1').trim();
 const TIT = new Set('maestro mastro padre madre sorella fratello fra re regina principe principessa duca duchessa conte contessa barone baronessa lord lady ser sir dama capitano capitana comandante sergente generale gran vecchio vecchia vedova dottor dottore il lo la i gli le l un una don donna zio zia nonno nonna signore signora nonna archivista campanaro'.split(' '));
@@ -49,7 +50,7 @@ const ETI = /^(da leggere|cosa |che cosa |nell'|nel |dopo |se |solo |durante |vu
 const nomeOk = n => n.length > 2 && n.length < 60 && /^["«'’]?[A-ZÀ-Ù]/.test(n) && n.split(' ').length < 9 && !/[.!?;:]/.test(n.replace(/\b[A-Z]\./g, '')) && !ETI.test(pl(n)) && !/\d{2,}/.test(n) && !/^[A-Z] [—–-] |, (che|con|si|non) /.test(n);
 const frasi = (t, n) => { t = pul(t); if (t.length <= n) return t; const c = t.slice(0, n), i = Math.max(c.lastIndexOf('. '), c.lastIndexOf('» '), c.lastIndexOf('.» ')); return i > n * .4 ? c.slice(0, i + 1) : c.slice(0, c.lastIndexOf(' ')) + '…'; };
 
-export const estrai = pagine => {
+export const estrai = (pagine, opz = {}) => {
   const {B, corpo} = blocchi(pagine), P = [], U = [];
   // titoli
   const tit = B.filter(b => b.h > corpo * 1.1 && b.t.length < 100 && b.L.length < 4 && /[a-zà-ù]{3}/i.test(b.t)), cont = {}; tit.forEach(b => { const k = Math.round(b.h); cont[k] = (cont[k] || 0) + 1; });
@@ -94,7 +95,13 @@ export const estrai = pagine => {
   chiudi();
   // schede dei PNG: il titolo è il nome, sotto ci sono ruolo e testo
   for (const {b, i, cap} of schede) { const d = []; for (let j = i + 1; j < B.length && !T.has(B[j]) && d.length < 4; j++) if (B[j].h > corpo * .8) d.push(B[j].t); const u = d[0] && d[0].length < 170 ? d.shift() : ''; agP(b.t, u, d.filter(x => /[a-zà-ù]{3,} [a-zà-ù]{2,} /.test(x) && !/\bDV \d|\bCA \d|^(iniziativa|attacco|ts |abilità|talenti|equipaggiamento|incantesimi|capacità|qualità speciali|attacchi)/i.test(x)).slice(0, 2).join(' '), {p: b.p, imp: GENER.test(pl(b.t)) ? 0 : 1, min: GENER.test(pl(b.t)) ? 1 : 0, sch: 1}); }
-  return unisci(P, U, M);
+  // pochi nomi dalle schede: il PDF è scritto in un altro modo, li cerco nelle frasi
+  const est = unisci(P, U, M), fp = est.personaggi.length < 6, fl = est.luoghi.length < 5; if (!fp && !fl && !opz.tutto) return est;
+  const R = racconta(B, corpo, T, chiave), capi = (l, q) => { const s = l.map(x => x.forza).sort((a, b) => b - a), m = Math.max(q, s[Math.min(19, s.length - 1)] || 0); return l.length <= 12 ? () => 1 : x => x.forza >= m; };
+  const ip = capi(R.P, 4), il = capi(R.U, 5); if (opz.tutto) { P.length = U.length = 0; }
+  if (fp || opz.tutto) for (const x of R.P) P.push({...x, testo: frasi(x.testo, 700), imp: ip(x) ? 1 : 0, citta: x.dove, libero: 1});
+  if (fl || opz.tutto) for (const x of R.U) U.push({...x, testo: frasi(x.testo, 700), capo: il(x) ? 1 : 0, citta: ''});
+  return unisci(P, U, M.some(m => m.cap.t) && !opz.tutto && T.size > 2 ? M : R.M);
 };
 
 // stessa persona con titoli diversi («Padre Aldo», «Padre Aldo Campanella») = una scheda sola
@@ -107,13 +114,13 @@ const unisci = (P, U, M) => {
       if ((!g.ruolo || (x.imp && !x.sch && !(g.imp && !g.sch))) && x.ruolo) g.ruolo = x.ruolo; if ((!g.testo || (g.vago && !x.vago) || (x.imp && !x.sch && g.sch)) && x.testo) g.testo = x.testo; g.vago = g.vago && x.vago; g.imp = g.imp || x.imp; g.sch = g.sch && x.sch; if (!g.citta && x.citta) { g.citta = x.citta; g.n = x.n; } if (!g.dove && x.dove) g.dove = x.dove; g.capo = g.capo || x.capo; g.pag.push(x.p); } return out; };
   const capi = new Map(U.filter(l => l.capo).map(l => [chiave(l.nome), l.nome])), sede = (...c) => { for (const x of c) { const z = (x || '').split(/,\s|\s\(/)[0]; for (const q of [z, z.split(' e ')[0]]) { const k = chiave(q); if (k && capi.has(k)) return capi.get(k); } } return ''; };
   for (const u of U) if (!u.capo) { const c = sede(u.sez, u.citta); if (c) u.citta = c; else if (CLUO.test(pl(u.citta))) u.citta = ''; else if (u.sez && U.some(v => v !== u && v.sez === u.sez)) u.citta = u.citta; }
-  for (const p of P) { const c = sede(p.citta); if (!c) { p.n = ''; p.vago = !p.imp; } p.citta = c; }
+  for (const p of P) { if (p.libero) continue; const c = sede(p.citta); if (!c) { p.n = ''; p.vago = !p.imp; } p.citta = c; }
   const LU = fondi(U), PE = fondi([...P.filter(p => p.imp), ...P.filter(p => !p.imp)], true);
   const citta = new Map(LU.filter(l => l.capo).map(l => [chiave(l.nome), l.nome]));
   const nomeCitta = c => { const k = chiave(c || ''); if (citta.has(k)) return citta.get(k); for (const [q, n] of citta) if (k && (q.startsWith(k + ' ') || k.startsWith(q + ' '))) return n; return ''; };
   // i capitoli dell'atlante portano il nome della città: lì «n.» rimanda al luogo
   for (const l of LU) l.in = l.capo ? '' : nomeCitta(l.citta) || l.citta || '';
-  for (const p of PE) if (p.citta) { const c = nomeCitta(p.citta), l = p.n && LU.find(l => !l.capo && l.n === p.n && c && l.in === c); p.in = c; p.dove = l ? l.nome : p.dove || ''; }
+  for (const p of PE) if (p.citta && !p.libero) { const c = nomeCitta(p.citta), l = p.n && LU.find(l => !l.capo && l.n === p.n && c && l.in === c); p.in = c; p.dove = l ? l.nome : p.dove || ''; }
   // dove compaiono nella storia
   const freq = {}; for (const x of [...PE, ...LU.filter(l => l.capo)]) for (const t of new Set(x.k.split(' '))) freq[t] = (freq[t] || 0) + 1;
   const dov = x => { const a = x.k.split(' '), cand = a.filter(t => t.length > 3 && freq[t] === 1), q = a.length > 1 && cand.length && !x.capo ? cand[0] : x.k, re = new RegExp('(^|[^a-z])' + pl(x.capo ? x.nome : q).replace(/[^a-z0-9]+/g, '[^a-z0-9]+') + '([^a-z]|$)'), G = new Map();

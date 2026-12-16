@@ -70,9 +70,12 @@ const applica = async (c, id, x) => {
   const loc = await A.uno('volumi', id);
   if (c === 'pos') return A.scrivi([...(loc ? [['volumi', {...loc, ...m}]] : []), ['sinc', segno]], [], opz);
   const v = {pagina: 1, letto: 0, segnalibri: [], ...(loc ? Object.fromEntries(campiPos.map(k => [k, loc[k]])) : {}), ...m, cop: x.cop ? buf(x.cop.toUint8Array()) : null};
-  if (loc && loc.aggiunto === x.fv && await A.uno('file', id)) return A.scrivi([['volumi', v], ['sinc', segno]], [], opz);
-  const pdf = await scarica(id, x.fv, 'f', x.nf, m.titolo), tx = JSON.parse(new TextDecoder().decode(await gz(await scarica(id, x.fv, 'x', x.nx, m.titolo), false)));
-  return A.scrivi([['volumi', v], ['file', {id, buf: buf(pdf)}], ['testi', {id, p: tx.p, s: tx.s}], ['sinc', segno]], [], opz);
+  if (loc && loc.ocrN && !m.tv) v.ocrN = loc.ocrN;
+  // PDF e testo hanno ognuno la propria versione: se cambia solo il testo (scansione riconosciuta) non riscarico il PDF
+  const fx = x.fx || x.fv, serveF = !(loc && loc.aggiunto === x.fv && await A.uno('file', id)), serveX = serveF || (loc.tv || loc.aggiunto) !== fx, metti = [['volumi', v], ['sinc', segno]];
+  if (serveF) metti.push(['file', {id, buf: buf(await scarica(id, x.fv, 'f', x.nf, m.titolo))}]);
+  if (serveX) metti.push(['testi', {id, ...JSON.parse(new TextDecoder().decode(await gz(await scarica(id, fx, 'x', x.nx, m.titolo), false)))}]);
+  return A.scrivi(metti, [], opz);
 };
 const buf = u => u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength);
 const nomeP = (id, fv, t, i) => id + '_' + fv + '_' + t + i;
@@ -82,14 +85,14 @@ const manda = async () => {
   const D = (await A.tutti('sinc')).filter(r => r.id !== '_meta' && r.su !== r.t).sort((a, b) => COLL.indexOf(a.id.split('/')[0]) - COLL.indexOf(b.id.split('/')[0]));
   for (const r of D) {
     const [c, id] = r.id.split('/'), s = F.serverTimestamp(); let fv = r.fv || 0;
-    if (r.via) { if (c === 'volumi') { const d = await F.getDoc(rif(c, id)); await F.setDoc(rif(c, id), {t: r.t, via: 1, s}); if (d.exists()) await buttaParti(id, d.data()); } else await F.setDoc(rif(c, id), {t: r.t, via: 1, s}); }
+    if (r.via) { if (c === 'volumi') { const d = await F.getDoc(rif(c, id)); await F.setDoc(rif(c, id), {t: r.t, via: 1, s}); if (d.exists()) await buttaParti(id, d.data(), true, true); } else await F.setDoc(rif(c, id), {t: r.t, via: 1, s}); }
     else {
       const x = await A.uno(c === 'pos' ? 'volumi' : c, id); if (!x) continue;
       if (c === 'note') await F.setDoc(rif(c, id), {t: r.t, s, m: JSON.stringify(x)});
       else if (c === 'pos') await F.setDoc(rif(c, id), {t: r.t, s, m: JSON.stringify(Object.fromEntries(campiPos.map(k => [k, x[k] ?? (k === 'segnalibri' ? [] : 0)])))});
       else {
         const {cop, ...m} = x, o = {t: r.t, s}; if (cop && cop.byteLength < 800000) o.cop = F.Bytes.fromUint8Array(new Uint8Array(cop));
-        if (c === 'volumi') { for (const k of campiPos) delete m[k]; const v0 = await F.getDoc(rif(c, id)), old = v0.exists() ? v0.data() : null; fv = x.aggiunto; const [nf, nx] = await carica(r, x, old); Object.assign(o, {fv, nf, nx, m: JSON.stringify(m)}); await F.setDoc(rif(c, id), o); if (old && old.fv && old.fv !== fv) await buttaParti(id, old); }
+        if (c === 'volumi') { for (const k of campiPos) delete m[k]; delete m.ocrN; const v0 = await F.getDoc(rif(c, id)), old = v0.exists() ? v0.data() : null; fv = x.aggiunto; const [nf, nx] = await carica(r, x, old); Object.assign(o, {fv, fx: x.tv || fv, nf, nx, m: JSON.stringify(m)}); await F.setDoc(rif(c, id), o); if (old && old.fv) await buttaParti(id, old, old.fv !== fv, (old.fx || old.fv) !== o.fx); }
         else await F.setDoc(rif(c, id), {...o, m: JSON.stringify(m)});
       }
     }
@@ -98,11 +101,11 @@ const manda = async () => {
 };
 // il PDF viaggia a pezzi; se la rete cade, al giro dopo riparte dal pezzo a cui era arrivato
 const carica = async (r, x, old) => {
-  const f = new Uint8Array((await A.uno('file', x.id)).buf), nf = Math.ceil(f.length / PEZZO); if (old && !old.via && old.fv === x.aggiunto) return [old.nf, old.nx];
-  const te = await A.uno('testi', x.id), t = await gz(new TextEncoder().encode(JSON.stringify({p: te.p, s: te.s})), true), nx = Math.ceil(t.length / PEZZO);
-  let da = r.pez && r.pez.fv === x.aggiunto ? r.pez.n : 0;
+  const f = new Uint8Array((await A.uno('file', x.id)).buf), nf = Math.ceil(f.length / PEZZO), fx = x.tv || x.aggiunto, haF = old && !old.via && old.fv === x.aggiunto; if (haF && (old.fx || old.fv) === fx) return [old.nf, old.nx];
+  const te = await A.uno('testi', x.id), t = await gz(new TextEncoder().encode(JSON.stringify({p: te.p, s: te.s, o: te.o})), true), nx = Math.ceil(t.length / PEZZO);
+  let da = haF ? nf : r.pez && r.pez.fv === x.aggiunto ? r.pez.n : 0;
   for (let i = da; i < nf; i++) { dire('lavoro', `Carico «${x.titolo}»: ${Math.round(i / nf * 100)}%`); await F.setDoc(rif('parti', nomeP(x.id, x.aggiunto, 'f', i)), {b: F.Bytes.fromUint8Array(f.subarray(i * PEZZO, (i + 1) * PEZZO))}); const ora = await A.uno('sinc', r.id); await A.scrivi([['sinc', {...ora, pez: {fv: x.aggiunto, n: i + 1}}]], [], {remoto: 1}); }
-  for (let i = 0; i < nx; i++) await F.setDoc(rif('parti', nomeP(x.id, x.aggiunto, 'x', i)), {b: F.Bytes.fromUint8Array(t.subarray(i * PEZZO, (i + 1) * PEZZO))});
+  for (let i = 0; i < nx; i++) await F.setDoc(rif('parti', nomeP(x.id, fx, 'x', i)), {b: F.Bytes.fromUint8Array(t.subarray(i * PEZZO, (i + 1) * PEZZO))});
   return [nf, nx];
 };
-const buttaParti = async (id, d) => { for (const [t, n] of [['f', d.nf || 0], ['x', d.nx || 0]]) for (let i = 0; i < n; i++) await F.deleteDoc(rif('parti', nomeP(id, d.fv, t, i))); };
+const buttaParti = async (id, d, f, x) => { for (const [t, n, v] of [['f', f ? d.nf || 0 : 0, d.fv], ['x', x ? d.nx || 0 : 0, d.fx || d.fv]]) for (let i = 0; i < n; i++) await F.deleteDoc(rif('parti', nomeP(id, v, t, i))); };

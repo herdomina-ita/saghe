@@ -150,3 +150,5 @@ dialog:focus{outline:none}
 @media(max-width:1100px){.tsaga:has(.due-sch){grid-template-columns:minmax(0,300px) minmax(0,1fr)}.due-sch{grid-column:1/-1;flex-direction:row}.due-sch a{flex:1}}
 @media(max-width:820px){.tsaga:has(.due-sch){grid-template-columns:minmax(0,1fr)}.due-sch{flex-direction:column}.due-sch a{min-height:70px;flex:none}}
 .sinc{color:var(--soft);margin-top:10px}.sinc:empty{display:none}
+.scan{margin-top:10px;padding:10px 12px;border-radius:10px;background:rgba(240,138,75,.1);border:1px solid rgba(240,138,75,.35)}.scan button{margin-top:8px}
+#lav{position:fixed;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:4;width:min(560px,calc(100vw - 24px));display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:14px;background:#2a2016;border:1px solid rgba(226,184,96,.55);box-shadow:0 12px 30px rgba(0,0,0,.6)}#lav>div{flex:1}#lav p{margin-bottom:6px;line-height:1.25;overflow-wrap:anywhere}

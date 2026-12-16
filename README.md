@@ -8,3 +8,4 @@ I PDF e le note stanno sul dispositivo di chi usa l'app e, se il proprietario ac
 I file vengono aggiornati da Claude a ogni modifica.
 
 Lettura dei PDF: PDF.js (licenza Apache 2.0, in `lib/LICENSE_PDFJS`).
+Riconoscimento del testo nelle scansioni: Tesseract.js (licenza Apache 2.0, in `ocr/`).
