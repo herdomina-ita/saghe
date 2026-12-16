@@ -1,5 +1,5 @@
 /* Il Diario delle Saghe: archivio dei PDF delle saghe. Tutto resta sul dispositivo (IndexedDB). */
-const REV = 2;
+const REV = 3;
 const TIPI = ['Avventura', 'Libro del Master', 'Atlante', 'PNG e mostri', 'Mappe', 'Materiale per i giocatori', 'Altro'];
 const EDIZ = ['3.5', '5', '5.5', 'Altro'];
 const STATI = ['Da iniziare', 'In corso', 'Conclusa'];
@@ -349,4 +349,6 @@ const boot = $('#boot'); try { window.D20($('canvas', boot)); } catch (_) {}
 const t0 = Date.now();
 try { await carica(); await mostra(); } catch (e) { console.error(e); $('#app').innerHTML = `<main class="band"><div class="vuoto"><p>Il browser non mi lascia salvare i dati qui. Se sei in navigazione privata, apri il diario in una finestra normale.</p></div></main>`; }
 setTimeout(() => { boot.classList.add('via'); setTimeout(() => boot.remove(), 550); }, Math.max(0, 900 - (Date.now() - t0)));
+// è arrivata una revisione nuova: ricarica da solo, ma non mentre leggi o scrivi
+if ('serviceWorker' in navigator && navigator.serviceWorker.controller) { let fatto = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (fatto || L || $('dialog')) return; fatto = true; location.reload(); }); }
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(r => r.active && r.active.postMessage('riempi')).catch(console.error);

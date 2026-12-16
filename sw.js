@@ -1,8 +1,8 @@
-const C = 'saghe-v2', CONDIVISI = 'saghe-condivisi';
+const C = 'saghe-v3', CONDIVISI = 'saghe-condivisi';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'd20.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'img/archivio.jpg',
   'lib/pdf.min.js', 'lib/pdf.worker.min.js', 'lib/font/asc700.woff2', 'lib/font/as400.woff2', 'lib/font/as500.woff2', 'lib/font/as700.woff2',
   ...['FoxitDingbats.pfb', 'FoxitFixed.pfb', 'FoxitFixedBold.pfb', 'FoxitFixedBoldItalic.pfb', 'FoxitFixedItalic.pfb', 'FoxitSerif.pfb', 'FoxitSerifBold.pfb', 'FoxitSerifBoldItalic.pfb', 'FoxitSerifItalic.pfb', 'FoxitSymbol.pfb', 'LiberationSans-Bold.ttf', 'LiberationSans-BoldItalic.ttf', 'LiberationSans-Italic.ttf', 'LiberationSans-Regular.ttf'].map(f => 'lib/standard_fonts/' + f)];
-self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
+self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(SHELL.map(f => new Request(f, {cache: 'reload'})))).then(() => self.skipWaiting())));
 // tocca solo le proprie copie: sullo stesso indirizzo vivono anche il Tavolo e le altre app
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('saghe-') && x !== C && x !== CONDIVISI).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 // se un'altra app dello stesso indirizzo ha svuotato le copie, le rimette
@@ -15,7 +15,8 @@ self.addEventListener('fetch', e => {
   const salva = r => { if (r.ok) { const cp = r.clone(); e.waitUntil(caches.open(C).then(c => c.put(e.request, cp))); } return r; };
   const copia = () => caches.open(C).then(c => c.match(e.request, {ignoreSearch: true}));
   if (u.pathname.includes('/lib/')) { e.respondWith(copia().then(r => r || fetch(e.request).then(salva))); return; }
-  e.respondWith(fetch(e.request).then(salva).catch(() => copia().then(r => r || (e.request.mode === 'navigate' ? caches.open(C).then(c => c.match('index.html')) : Response.error()))));
+  // chiede sempre a GitHub se c'è una versione nuova, senza fidarsi della memoria del browser
+  e.respondWith(fetch(u.href, {cache: 'no-cache'}).then(salva).catch(() => copia().then(r => r || (e.request.mode === 'navigate' ? caches.open(C).then(c => c.match('index.html')) : Response.error()))));
 });
 async function ricevi(req) {
   const f = (await req.formData()).getAll('pdf').filter(x => x && x.size), c = await caches.open(CONDIVISI);
