@@ -1,8 +1,8 @@
 /* Il Diario delle Avventure: archivio dei PDF delle saghe. Tutto resta sul dispositivo (IndexedDB). */
-import {estrai, chiave as chiaveNome, VERS} from './schede.js';
+import {estrai, paragrafi, chiave as chiaveNome, VERS} from './schede.js';
 import * as Sinc from './sincro.js';
 import * as Ocr from './ocr.js';
-const REV = 9;
+const REV = 10;
 const TIPI = ['Avventura', 'Libro del Master', 'Atlante', 'PNG e mostri', 'Mappe', 'Materiale per i giocatori', 'Altro'];
 const EDIZ = ['3.5', '5', '5.5', 'Altro'];
 const STATI = ['Da iniziare', 'In corso', 'Conclusa'];
@@ -102,7 +102,7 @@ const analizza = async (file, passo) => {
       p.cleanup(); passo(i, doc.numPages);
     }
     const nome = file.name.replace(/\.pdf$/i, '').replace(/[_]+/g, ' ').trim();
-    const ti = String(info.Title || '').trim(), titolo = ti && !/^(untitled|anonymous|senza titolo|microsoft word)/i.test(ti) ? ti : nome;
+    const ti = String(info.Title || '').trim(), titolo = ti && !/^\(?(untitled|anonymous|senza titolo|microsoft word)/i.test(ti) ? ti : nome;
     const dove = chiave(titolo + ' ' + nome + ' ' + (pagine[0] || '').slice(0, 600));
     const nota = et.avventura || et.saga || (D.saghe.find(s => chiave(s.titolo) && dove.includes(chiave(s.titolo))) || {}).titolo || '';
     const tipo = TIPI.find(t => chiave(t) === chiave(et.tipo)) || (/atlante/.test(dove) ? 'Atlante' : /mapp[ae]/.test(chiave(titolo)) ? 'Mappe' : /libro del master|guida del master/.test(dove) ? 'Libro del Master' : 'Avventura');
@@ -132,7 +132,7 @@ const importa = async files => {
   const qui = location.hash.match(/^#\/(?:avventura|saga)\/(\w+)/), inSaga = qui && saga(qui[1]);
   d.innerHTML = `<form method="dialog"><h2>${A.length > 1 ? 'Metti i PDF nel diario' : 'Metti il PDF nel diario'}</h2>${ko.length ? `<p class="err">${esc(ko.join('. '))}.</p>` : ''}
    ${A.map((a, i) => { const s0 = inSaga ? inSaga.titolo : a.saga; const es = nomi.find(n => chiave(n) === chiave(s0)); const nuova = !es; return `<div class="file" data-i="${i}">
-    <p class="soft">${num(a.n, 'pagina', 'pagine')} · ${peso(a.buf.byteLength)}${a.indice.length ? ' · con indice' : ''}${Ocr.scansione(a.pagine) ? ' · scansione senza testo' : ''}</p>
+    <p class="soft">${num(a.n, 'pagina', 'pagine')} · ${peso(a.buf.byteLength)}${a.indice.length ? ' · con indice' : ''}${Ocr.scansione(a.pagine) ? ' · scansione: ne leggo il testo appena lo aggiungi' : ''}</p>
     <label for="t${i}">Titolo</label><input id="t${i}" name="t" required value="${esc(a.titolo)}">
     <label for="s${i}">Avventura</label><select id="s${i}" name="s">${opz(nomi, es)}<option value=""${nuova ? ' selected' : ''}>+ Nuova avventura…</option></select>
     <div data-nuova${nuova ? '' : ' hidden'}><label for="n${i}">Nome della nuova avventura</label><input id="n${i}" name="n" value="${esc(nuova ? s0 || a.titolo : '')}"></div>
@@ -156,12 +156,12 @@ const importa = async files => {
         const v = {...(old || {id: nid(), pagina: 1, letto: 0, segnalibri: [], ordine: a.ordine || volDi(s.id).length + 1}), tv: 0, ocrN: 0, scan: Ocr.scansione(a.pagine) ? 1 : 0, sagaId: s.id, titolo: $('[name=t]', x).value.trim(), tipo: $('[name=k]', x).value, n: a.n, peso: a.buf.byteLength, misure: a.misure, indice: a.indice, cop: a.cop, aggiunto: Date.now()};
         v.pagina = Math.min(v.pagina, a.n); v.segnalibri = v.segnalibri.filter(p => p <= a.n);
         metti.push(['volumi', v], ['file', {id: v.id, buf: a.buf}], ['testi', {id: v.id, p: a.pagine, s: a.schede}]);
-        await scrivi(metti); testiC = null; await carica(); x.dataset.fatto = 1; ult = s.id; if (v.scan) scans.push(v.id);
+        await scrivi(metti); testiC = null; await carica(); x.dataset.fatto = 1; ult = s.id; if (v.scan || !(a.schede.personaggi.length + a.schede.luoghi.length) && Ocr.illeggibile(a.pagine)) scans.push(v.id);
       }
       d.close(); toast(X.length > 1 ? num(X.length, 'PDF aggiunto', 'PDF aggiunti') : 'PDF aggiunto al diario');
       try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (_) {}
       if (location.hash === '#/avventura/' + ult) await mostra(); else location.hash = '#/avventura/' + ult;
-      if (scans.length) setTimeout(() => { if (!$('dialog')) chiediOcr(scans[0]); }, 400);
+      codaOcr(scans);
     } catch (err) { console.error(err); b.disabled = false; b.textContent = 'Riprova'; $('[data-e]', d).textContent = erroreSpazio(err); }
   };
 };
@@ -286,33 +286,36 @@ const pagCerca = async (q, sid) => {
 /* ---------- scansioni: riconoscimento del testo ---------- */
 const testoOcr = (t, i, p) => { const o = t && t.o && t.o[i - 1]; if (!o) return null; const [x0, , , y1] = p.view; return Ocr.pezzi(o.map(r => [r[0], r[1] + x0, r[2], r[3], r[4]]), y1); };
 const barraOcr = testo => { let b = $('#lav'); if (!testo) { b && b.remove(); return; } if (!b) { b = document.createElement('div'); b.id = 'lav'; b.setAttribute('role', 'status'); b.innerHTML = '<div><p></p><div class="barra"><i></i></div></div><button>Interrompi</button>'; $('button', b).onclick = () => { Ocr.ferma(); $('button', b).disabled = true; $('p', b).textContent = 'Finisco la pagina e mi fermo…'; }; document.body.append(b); } if (!$('button', b).disabled) $('p', b).textContent = testo; const s = Ocr.stato(); if (s) $('.barra i', b).style.width = s.i / s.n * 100 + '%'; };
+// un PDF senza testo leggibile parte da solo appena aggiunto; più PDF insieme si mettono in fila
+const fila = []; const codaOcr = async ids => { fila.push(...ids); if (Ocr.stato() || codaOcr.va) return; codaOcr.va = 1; try { while (fila.length) { const id = fila.shift(); if (vol(id) && !await faiOcr(id, 'auto')) fila.length = 0; } } finally { codaOcr.va = 0; } };
 const chiediOcr = id => {
-  const v = vol(id); if (!v) return; if (Ocr.stato()) { toast('Sto già leggendo un altro PDF: aspetta che finisca.'); return; }
+  const v = vol(id); if (!v) return; if (Ocr.stato() || codaOcr.va) { toast('Sto già leggendo un altro PDF: aspetta che finisca.'); return; }
   const tel = matchMedia('(pointer:coarse)').matches;
   const d = finestra(`<form method="dialog"><h2>Riconosci il testo</h2><p class="soft">${v.scan ? `«${esc(v.titolo)}» è una scansione: le pagine sono fotografie. Posso leggerle e ricavarne il testo, così funzionano la ricerca, i personaggi e i luoghi.` : `«${esc(v.titolo)}» contiene già del testo. Rileggilo dalle immagini solo se la ricerca dà parole sbagliate.`} Il PDF resta com'è.</p>
-   <label for="ol">In che lingua è scritto?</label><select id="ol"><option value="ita">Italiano</option><option value="eng">Inglese</option><option value="ita+eng">Italiano e inglese</option></select>
+   <label for="ol">In che lingua è scritto?</label><select id="ol"><option value="auto">Scoprilo da solo</option><option value="ita">Italiano</option><option value="eng">Inglese</option><option value="ita+eng">Italiano e inglese</option></select>
    <p class="soft" style="margin-top:14px">Di solito servono da 2 a 10 secondi a pagina: per ${num(v.n, 'pagina', 'pagine')} metti in conto ${v.n > 60 ? 'da qualche minuto a mezz\'ora o più' : 'qualche minuto'}. Nel frattempo puoi usare il diario, ma tienilo aperto. Se lo chiudi, riprende da dove era.${tel && v.n > 40 ? ' <b>Dal PC è molto più veloce</b>, e con l\'account Google il risultato arriva anche qui.' : ''}</p><div class="row fine"><button class="pri">${v.ocrN ? 'Riprendi' : 'Comincia'}</button><button type="button" data-chiudi>Non ora</button></div></form>`);
   $('form', d).onsubmit = e => { e.preventDefault(); const l = $('#ol', d).value; d.close(); faiOcr(id, l); };
 };
 const faiOcr = async (id, lingua) => {
-  let doc; const v0 = vol(id), forza = !v0.scan;
+  let doc, fatto = false; const v0 = vol(id), forza = !v0.scan;
   try {
     const t0 = await uno('testi', id), O = v0.ocrN && t0.o ? t0.o : Array(v0.n).fill(null), P = [...t0.p]; let dopo = 0;
     const metti = (extra, opz) => { const v = D.volumi.find(x => x.id === id); if (!v) { Ocr.ferma(); return; } Object.assign(v, extra); return scrivi([['volumi', v], ['testi', {...t0, o: O, p: P, s: extra.s || t0.s}]].map(([s, x]) => [s, s === 'volumi' ? (({s, ...r}) => r)(x) : x]), [], opz); };
-    barraOcr('Preparo la lettura…'); doc = await apriPdf((await uno('file', id)).buf);
+    Ocr.pronto(); barraOcr('Preparo la lettura…'); doc = await apriPdf((await uno('file', id)).buf);
     setTimeout(() => $$(`.scan [data-id="${id}"]`).forEach(b => b.hidden = true), 0);
     const finito = await Ocr.riconosci({id, doc, lingua, gia: O, salta: i => !forza && !Ocr.pochi(t0.p[i - 1]),
       avanti: (i, n) => barraOcr(`Leggo «${v0.titolo}»: pagina ${i} di ${n}`),
       pagina: async (i, R) => { if (!vol(id)) { Ocr.ferma(); return; } O[i - 1] = R; P[i - 1] = testoPagina(Ocr.pezzi(R, v0.misure[i - 1][1])).s; if (++dopo % 5 === 0) await metti({ocrN: O.filter(Boolean).length}, {remoto: 1}); }});
-    if (!vol(id)) return;
+    if (!vol(id)) return true;
     if (!finito) { await metti({ocrN: O.filter(Boolean).length}, {remoto: 1}); toast('Lettura interrotta: puoi riprenderla quando vuoi.'); }
     else {
       barraOcr('Cerco personaggi e luoghi…'); const g = []; for (let i = 1; i <= doc.numPages; i++) { const p = await doc.getPage(i); g.push(testoOcr({o: O}, i, p) || await p.getTextContent()); }
-      await metti({tv: Date.now(), ocrN: 0, s: await schedePdf(doc, g)}); const v = vol(id); if (v) delete v.s;
+      await metti({tv: Date.now(), ocrN: 0, s: await schedePdf(doc, g)}); const v = vol(id); if (v) delete v.s; fatto = true;
       toast('Testo riconosciuto: ora puoi cercare in «' + v0.titolo + '»');
     }
   } catch (e) { console.error(e); finestra(`<h2>Lettura non riuscita</h2><p class="soft">${e && e.name === 'QuotaExceededError' ? esc(erroreSpazio(e)) : 'Non riesco ad avviare il riconoscimento del testo. La prima volta serve la rete per scaricarlo: controlla la connessione e riprova.'}</p><div class="row fine"><button data-chiudi>Chiudi</button></div>`); }
   finally { doc && doc.destroy(); barraOcr(''); testiC = null; await carica(); if (!L && !$('dialog')) mostra(); }
+  return fatto;
 };
 // i PDF già nel diario: controllo una volta se sono scansioni
 const segnaScansioni = async sid => { let n = 0; for (const v of volDi(sid)) if (v.scan === undefined) { const t = await uno('testi', v.id); if (!t) continue; v.scan = Ocr.scansione(t.p) ? 1 : 0; n += v.scan; await scrivi([['volumi', v]], [], {remoto: 1}); } return n; };
@@ -353,12 +356,40 @@ const pagSchede = async (sid, tipo) => {
   catch (e) { console.error(e); return `<main class="band">${testa}<div class="vuoto"><p>Non riesco a leggere uno dei PDF di questa avventura. Prova ad aggiungerlo di nuovo.</p></div></main>`; }
   const I = X.filter(x => x.imp), G = new Map(); for (const x of X.filter(x => !x.imp)) { const c = x.citta || ''; G.set(c, [...(G.get(c) || []), x]); }
   const gr = [...G].sort((a, b) => !a[0] - !b[0]);
-  return `<main class="band">${testa}${X.length ? `<p class="soft" style="margin:6px 0 16px">Ricavati in automatico dal PDF: se qualcosa non torna, apri la scheda e modificala o toglila.</p><input type="search" data-filtra aria-label="Filtra per nome, ruolo o luogo" placeholder="Filtra per nome, ruolo o luogo…"><p class="soft" data-vuoto hidden style="margin-top:16px">Nessuna scheda con questa parola.</p>
+  return `<main class="band">${testa}${X.length ? `<p class="soft" style="margin:6px 0 16px">Ricavati in automatico dal PDF: se qualcosa non torna, apri la scheda e modificala o toglila.</p>${inglese(X.slice(0, 60).map(x => x.testo).join(' ')) ? `<p style="margin:-6px 0 16px"><button class="oro" data-az="traduci" data-id="${sid}" data-tipo="${tipo}">Traduci le schede in italiano</button></p>` : ''}<input type="search" data-filtra aria-label="Filtra per nome, ruolo o luogo" placeholder="Filtra per nome, ruolo o luogo…"><p class="soft" data-vuoto hidden style="margin-top:16px">Nessuna scheda con questa parola.</p>
    ${I.length ? `<section class="gsch"><h2 class="sez">${tipo === 'luoghi' ? 'Città e luoghi principali' : 'I protagonisti della storia'}</h2><div class="gri">${I.map(x => cardSch(x, tipo, sid)).join('')}</div></section>` : ''}
    ${gr.length ? `<section class="gsch"><h2 class="sez">${T.altri}</h2>${gr.map(([c, l]) => `<details class="grup" data-k="g|${esc(c)}"${aperti.has('g|' + c) || gr.length === 1 ? ' open' : ''}><summary><h3>${esc(c || 'Nel resto dell\'avventura')}</h3><span>${num(l.length, T.uno, T.piu)}</span></summary><div class="gri">${l.map(x => cardSch(x, tipo, sid)).join('')}</div></details>`).join('')}</section>` : ''}`
     : `<div class="vuoto" style="margin-top:18px">${daLeggere(sid).length ? `<p>«${esc(daLeggere(sid)[0].titolo)}» è una scansione: le pagine sono fotografie e non c'è testo in cui cercare. Lo leggo io?</p><button class="pri" data-az="ocr" data-id="${daLeggere(sid)[0].id}">Riconosci il testo</button> ` : `<p>In questi PDF non ho riconosciuto ${T.piu}. Puoi aggiungerli a mano.</p>`}<button class="oro" data-az="nuovaScheda" data-id="${sid}" data-tipo="${tipo}">${ic.piu}${T.nuovo}</button></div>`}</main>`;
 };
 const contaSchede = async sid => { if (await segnaScansioni(sid)) return mostra(); for (const k of Object.keys(SCH)) { const e = () => $(`.due-sch [data-n="${k}"]`); if (!e()) return; try { const X = await schede(sid, k, (i, t) => { $$('.due-sch small').forEach(x => x.textContent = `Leggo il PDF: ${Math.round(i / t * 100)}%`); }), n = X.length, pr = X.filter(x => x.imp).length; if (e() && location.hash.includes(sid)) e().textContent = n ? pr && pr < n ? `${pr} principali, ${n} in tutto` : num(n, 'scheda', 'schede') : daLeggere(sid).length ? 'Serve leggere la scansione' : 'Nessuna scheda'; } catch (x) { console.error(x); if (e()) e().textContent = 'Apri per vederli'; } } };
+
+/* ---------- traduzione dall'inglese: la fa il browser sul dispositivo (Chrome per PC) ---------- */
+const inglese = t => { const c = Ocr.conta(t); return c.e > c.i; };
+let _tr; const traduttore = passo => _tr ||= self.Translator.create({sourceLanguage: 'en', targetLanguage: 'it', monitor: m => m.addEventListener('downloadprogress', e => passo(e.loaded))}).catch(e => { _tr = null; throw e; });
+const sapereTradurre = async () => { try { return 'Translator' in self && await self.Translator.availability({sourceLanguage: 'en', targetLanguage: 'it'}) !== 'unavailable'; } catch (_) { return false; } };
+const SOLO_PC = 'La traduzione automatica funziona in Chrome sul PC, aggiornato: lì la fa il browser, gratis e senza mandare il testo a nessuno.';
+const tradotte = new Map();
+const traduciPagina = async (l, c) => {
+  const p = l.p, k = l.v.id + '/' + p, vivo = () => L === l && c.isConnected; c.innerHTML = '<p class="soft">Leggo la pagina…</p>';
+  const pg = await l.doc.getPage(p), P = paragrafi(testoOcr((l.tx ||= await uno('testi', l.v.id)), p, pg) || await pg.getTextContent()), en = inglese(P.join(' ')), sa = await sapereTradurre(); if (!vivo()) return;
+  const disegna = (T, nota) => { c.innerHTML = `<p class="soft">Pagina ${p}${T ? ', in italiano' : ''}</p>${nota || ''}<div class="trad"${T ? '' : ` lang="${en ? 'en' : 'it'}"`}>${(T || P).map(t => `<p>${esc(t)}</p>`).join('')}</div><div class="row">${l.p !== p || p < l.v.n ? `<button class="oro" data-av>${sa ? 'Traduci' : 'Testo di'} pagina ${l.p !== p ? l.p : p + 1}</button>` : ''}</div>`;
+    const b = $('[data-av]', c); if (b) b.onclick = () => { if (l.p === p) l.vai(p + 1); traduciPagina(l, c); }; c.scrollTop = 0; };
+  if (!P.length) { c.innerHTML = `<p class="soft">In questa pagina non c'è testo da tradurre.${l.v.scan && !l.v.tv ? ' Il PDF è una scansione: prima fai «Riconosci il testo».' : ''}</p>`; return; }
+  if (!en) return disegna(null, '<p class="soft">Il testo non sembra in inglese, quindi non c\'è nulla da tradurre.</p>');
+  if (tradotte.has(k)) return disegna(tradotte.get(k));
+  if (!sa) return disegna(null, `<p class="soft">${SOLO_PC} Qui sotto trovi il testo in inglese: puoi selezionarlo e tradurlo con Google Traduttore.</p>`);
+  try { c.innerHTML = '<p class="soft" data-tp>Traduco…</p>'; const tr = await traduttore(x => { const e = $('[data-tp]', c); if (e) e.textContent = `Scarico il traduttore, solo la prima volta: ${Math.round(x * 100)}%`; }), T = []; for (const t of P) { if (!vivo()) return; T.push(await tr.translate(t)); const e = $('[data-tp]', c); if (e) e.textContent = `Traduco: ${Math.round(T.length / P.length * 100)}%`; } tradotte.set(k, T); if (vivo()) disegna(T); }
+  catch (e) { console.error(e); if (vivo()) disegna(null, '<p class="err">Traduzione non riuscita. Riapri questa scheda per riprovare.</p>'); }
+};
+// traduce tutte le schede e le salva: così restano in italiano anche sul telefono
+const traduciSchede = async (sid, tipo) => {
+  if (!await sapereTradurre()) { finestra(`<h2>Traduci le schede</h2><p class="soft">${SOLO_PC} Le schede tradotte si salvano, e con l'account Google le ritrovi in italiano anche sul telefono.</p><div class="row fine"><button data-chiudi>Chiudi</button></div>`); return; }
+  const d = finestra('<h2>Traduco le schede</h2><p class="soft" data-p>Preparo il traduttore…</p><div class="barra" style="margin-top:14px"><i style="width:0"></i></div><div class="row fine"><button data-chiudi>Interrompi</button></div>'); let via = false; d.addEventListener('close', () => via = true); const M = {};
+  try { const tr = await traduttore(x => { $('[data-p]', d).textContent = `Scarico il traduttore, solo la prima volta: ${Math.round(x * 100)}%`; }), X = (await schede(sid, tipo)).filter(x => inglese(x.testo + ' ' + x.ruolo)); let n = 0;
+    for (const x of X) { if (via) break; const t = async s => s && inglese('of the ' + s) ? await tr.translate(s) : s; M[x.k] = {nome: x.nome, ruolo: x.ruolo ? await t(x.ruolo) : '', dove: x.dove, testo: await t(x.testo), imp: x.imp}; n++; $('[data-p]', d).textContent = `Scheda ${n} di ${X.length}`; $('.barra i', d).style.width = n / X.length * 100 + '%'; }
+    const s = saga(sid), sch = s.sch || {}; if (Object.keys(M).length) { await scrivi([['saghe', {...s, sch: {...sch, [tipo]: {...sch[tipo], ...M}}}]]); await carica(); } d.close(); await mostra(); toast(num(Object.keys(M).length, 'scheda tradotta', 'schede tradotte'));
+  } catch (e) { console.error(e); $('h2', d).textContent = 'Traduzione non riuscita'; $('[data-p]', d).textContent = 'Il traduttore del browser non si è avviato. Riprova fra poco.'; $('[data-chiudi]', d).textContent = 'Chiudi'; }
+};
 
 /* ---------- lettore ---------- */
 let L = null; const mis = document.createElement('canvas').getContext('2d');
@@ -397,6 +428,7 @@ const leggi = async (id, pag, q) => {
     } catch (e) { if (e && e.name !== 'RenderingCancelledException' && l.vivo) console.error(e); }
   };
   const vai = (p, f = 0) => { const e = P[Math.max(1, Math.min(v.n, p)) - 1]; box.scrollTop = e.offsetTop - 10 + f * e.offsetHeight; leggiPos(); };
+  l.vai = p => vai(p);
   const leggiPos = () => { const y = box.scrollTop + box.clientHeight * .3; let a = 0, b = P.length - 1; while (a < b) { const m = (a + b + 1) >> 1; if (P[m].offsetTop <= y) a = m; else b = m - 1; } l.p = a + 1; l.f = Math.max(0, Math.min(1, (box.scrollTop + 10 - P[a].offsetTop) / P[a].offsetHeight)); stato(); };
   const largh = () => Math.min(box.clientWidth - 12, 900) * l.z;
   const disponi = () => { const p = l.p, f = l.f, w = largh(), cx = box.scrollWidth > box.clientWidth ? (box.scrollLeft + box.clientWidth / 2) / box.scrollWidth : .5; l.w = box.clientWidth; dentro.style.width = Math.max(w, box.clientWidth) + 'px'; v.misure.forEach((m, i) => { P[i].style.width = w + 'px'; P[i].style.height = w * m[1] / m[0] + 'px'; }); [...l.pag.keys()].forEach(svuota); vai(p, f); box.scrollLeft = cx * box.scrollWidth - box.clientWidth / 2; if (l.oss) P.forEach(e => { l.oss.unobserve(e); l.oss.observe(e); }); };
@@ -409,10 +441,11 @@ const leggi = async (id, pag, q) => {
   const cass = $('#cass');
   const cassetto = async (t = l.tab) => {
     l.tab = t; cass.hidden = false;
-    cass.innerHTML = `<div class="tabs">${[['indice', 'Indice'], ['cerca', 'Cerca'], ['segni', 'Segnalibri']].map(([k, n]) => `<button data-t="${k}" class="${k === t ? 'oro' : ''}" aria-pressed="${k === t}">${n}</button>`).join('')}<button class="x quad" data-t="" aria-label="Chiudi">${ic.x}</button></div><div class="corpo"></div>`;
+    cass.innerHTML = `<div class="tabs">${[['indice', 'Indice'], ['cerca', 'Cerca'], ['segni', 'Segnalibri'], ['trad', 'Traduci']].map(([k, n]) => `<button data-t="${k}" class="${k === t ? 'oro' : ''}" aria-pressed="${k === t}">${n}</button>`).join('')}<button class="x quad" data-t="" aria-label="Chiudi">${ic.x}</button></div><div class="corpo"></div>`;
     const c = $('.corpo', cass);
     if (t === 'indice') { c.innerHTML = v.indice.length ? v.indice.map(o => `<button class="ind" data-vai="${o.p}" style="padding-left:${6 + o.l * 18}px"><span>${esc(o.t)}</span><i>${o.p}</i></button>`).join('') : '<p class="soft">Questo PDF non ha un indice. Usa Cerca o metti dei segnalibri.</p>'; }
     if (t === 'segni') c.innerHTML = v.segnalibri.length ? v.segnalibri.map(p => { const cap = v.indice.filter(o => o.p <= p).pop(); return `<button class="ind" data-vai="${p}"><span>Pagina ${p}${cap ? ' · ' + esc(cap.t) : ''}</span></button>`; }).join('') : '<p class="soft">Nessun segnalibro. Tocca il nastro in alto a destra per segnare la pagina.</p>';
+    if (t === 'trad') traduciPagina(l, c);
     if (t === 'cerca') { c.innerHTML = formCerca(l.q, 'Cerca in questo PDF') + '<div data-r style="margin-top:12px"></div>'; const fa = async () => { const T = await testi(), r = trova(T.get(id) || [], l.q); $('[data-r]', c).innerHTML = l.q.trim().length < 2 ? '' : `<p class="soft" style="margin-bottom:8px">${r.length ? 'Trovato in ' + num(r.length, 'pagina', 'pagine') : 'Nessun risultato. Prova con una parola più corta.'}</p>` + r.map(x => `<button class="ris" style="display:block" data-vai="${x.p}"><b>Pagina ${x.p}</b><br>${x.h}</button>`).join(''); };
       $('form', c).onsubmit = e => { e.preventDefault(); e.stopPropagation(); l.q = $('input', c).value; fa(); for (const [i, r] of l.pag) if (r.vp) evid(r, r.pg, r.vp, P[i - 1]); $('input', c).blur(); }; if (l.q) fa(); else $('input', c).focus(); }
   };
@@ -440,7 +473,7 @@ const mostra = async () => {
 addEventListener('hashchange', async () => { await mostra(); scrollTo(0, 0); });
 addEventListener('pagehide', () => salvaPos(L)); document.addEventListener('visibilitychange', () => { if (document.hidden) salvaPos(L); });
 $('#app').addEventListener('submit', e => { const f = e.target.closest('[data-cerca]'); if (!f || e.defaultPrevented) return; e.preventDefault(); const q = $('input', f).value.trim(); if (q) location.hash = '#/cerca?q=' + encodeURIComponent(q) + (f.dataset.cerca ? '&s=' + f.dataset.cerca : ''); });
-$('#app').addEventListener('click', e => { const b = e.target.closest('[data-az]'); if (!b) return; const id = b.dataset.id; ({importa: () => $('#scegli').click(), account, ocr: () => chiediOcr(id), copia: impostazioni, ripristina: () => $('#scegliCopia').click(), nuovaSaga: () => modSaga(), modSaga: () => modSaga(saga(id)), modVol: () => modVol(vol(id)), nuovaNota: () => modNota(id), modScheda: () => modScheda(id, b.dataset.tipo, b.dataset.k), nuovaScheda: () => modScheda(id, b.dataset.tipo), modNota: () => { const n = D.note.find(x => x.id === id); modNota(n.sagaId, n); }})[b.dataset.az](); });
+$('#app').addEventListener('click', e => { const b = e.target.closest('[data-az]'); if (!b) return; const id = b.dataset.id; ({importa: () => $('#scegli').click(), account, ocr: () => chiediOcr(id), traduci: () => traduciSchede(id, b.dataset.tipo), copia: impostazioni, ripristina: () => $('#scegliCopia').click(), nuovaSaga: () => modSaga(), modSaga: () => modSaga(saga(id)), modVol: () => modVol(vol(id)), nuovaNota: () => modNota(id), modScheda: () => modScheda(id, b.dataset.tipo, b.dataset.k), nuovaScheda: () => modScheda(id, b.dataset.tipo), modNota: () => { const n = D.note.find(x => x.id === id); modNota(n.sagaId, n); }})[b.dataset.az](); });
 $('#app').addEventListener('toggle', e => { const k = e.target.dataset && e.target.dataset.k; if (k && !e.target.dataset.auto) aperti[e.target.open ? 'add' : 'delete'](k); }, true);
 $('#app').addEventListener('input', e => { if (!e.target.matches('[data-filtra]')) return; const q = piatto(e.target.value.trim()), F = $$('.sch'); let n = 0; F.forEach(x => { const si = !q || x.dataset.cercaIn.includes(q); x.hidden = !si; n += si; }); $$('.grup').forEach(x => { x.hidden = !$('.sch:not([hidden])', x); x.dataset.auto = 1; x.open = q ? true : aperti.has(x.dataset.k) || $$('.grup').length === 1; setTimeout(() => delete x.dataset.auto, 60); }); $$('.gsch').forEach(x => x.hidden = !$('.sch:not([hidden])', x)); $('[data-vuoto]').hidden = n > 0; });
 $('#scegli').onchange = e => { const f = [...e.target.files]; e.target.value = ''; importa(f); };
@@ -454,7 +487,7 @@ const t0 = Date.now();
 try { await carica(); await mostra(); } catch (e) { console.error(e); $('#app').innerHTML = `<main class="band"><div class="vuoto"><p>Il browser non mi lascia salvare i dati qui. Se sei in navigazione privata, apri il diario in una finestra normale.</p></div></main>`; }
 setTimeout(() => { boot.classList.add('via'); setTimeout(() => boot.remove(), 550); }, Math.max(0, 900 - (Date.now() - t0)));
 // è arrivata una revisione nuova: ricarica da solo, ma non mentre leggi o scrivi
-if ('serviceWorker' in navigator && navigator.serviceWorker.controller) { let fatto = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (fatto || L || $('dialog')) return; fatto = true; location.reload(); }); }
+if ('serviceWorker' in navigator && navigator.serviceWorker.controller) { let fatto = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (fatto || L || Ocr.stato() || $('dialog')) return; fatto = true; location.reload(); }); }
 Sinc.avvia({tutti, uno, scrivi, cambia: aggSinc,
   occupato: () => !!(L || $('dialog') || (document.activeElement && document.activeElement.matches('input,textarea') && document.activeElement.value)),
   dopo: async () => { testiC = null; await carica(); if (!L && !$('dialog')) await mostra(); }}).catch(e => console.error('sincronizzazione non disponibile', e));

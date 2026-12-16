@@ -1,11 +1,11 @@
 /* Ricava dal PDF i personaggi e i luoghi, leggendo com'è impaginato: caratteri, titoli, tabelle.
    Riconosce: «Nome — ruolo.», le schede sotto i capitoli dei PNG, le tabelle «Luogo / Chi c'è», gli elenchi «Nome: …» sotto le città. */
 import {racconta} from './racconto.js';
-export const VERS = 2;
+export const VERS = 3;
 const pl = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’`]/g, "'").toLowerCase();
 const pul = s => s.replace(/\\~/g, '~').replace(/\s+/g, ' ').replace(/\s+([,.;:!?»)])/g, '$1').replace(/([«(])\s+/g, '$1').trim();
-const TIT = new Set('maestro mastro padre madre sorella fratello fra re regina principe principessa duca duchessa conte contessa barone baronessa lord lady ser sir dama capitano capitana comandante sergente generale gran vecchio vecchia vedova dottor dottore il lo la i gli le l un una don donna zio zia nonno nonna signore signora nonna archivista campanaro'.split(' '));
-const LEGA = new Set('di da de del della dello dei degli delle d e ed a al alla in con sul sulla san santa'.split(' '));
+const TIT = new Set('maestro mastro padre madre sorella fratello fra re regina principe principessa duca duchessa conte contessa barone baronessa lord lady ser sir dama capitano capitana comandante sergente generale gran vecchio vecchia vedova dottor dottore il lo la i gli le l un una don donna zio zia nonno nonna signore signora nonna archivista campanaro king queen prince princess duke duchess count countess baron sir captain father mother sister brother master mister madam madame mr mrs doctor burgomaster the old'.split(' '));
+const LEGA = new Set('di da de del della dello dei degli delle d e ed a al alla in con sul sulla san santa of and von van'.split(' '));
 const GENER = /^(soldato|soldati|guardia|guardie|sgherro|sgherri|bandito|banditi|iniziato|iniziati|paladino|paladini|cultista|cultisti|assassino|popolano|popolani|mercenario|mercenari|cacciatore|cacciatori|lama|mano|teppista|accolito|accoliti|ladro|ladri|chierico|mago|guerriero)\b/;
 export const chiave = n => { const t = pl(n).replace(/\(.*?\)/g, ' ').split(/[^a-z0-9]+/).filter(Boolean), u = t.filter(x => !TIT.has(x) && !LEGA.has(x)); return (u.length ? u : t.filter(x => !LEGA.has(x))).join(' '); };
 
@@ -42,6 +42,9 @@ const blocchi = pagine => {
   }
   return {B: B.filter(k => k.t), corpo};
 };
+
+// il testo di una pagina, diviso in paragrafi
+export const paragrafi = tc => blocchi([tc]).B.map(b => b.t);
 
 const NPERS = /^(chi c'e|png|personaggi?o?|personaggio|alleat[oi]|membr[oi]|nobil[ei])\b/, NLUO = /^(luog(o|hi)|quartier[ei]|citta|villaggi?o?|borg(o|hi)|local[ei]|edifici?o?|zona|zone)\b/;
 const CPERS = /\b(png|personaggi|non giocanti|alleati|chi si incontra)\b/, CLUO = /\b(citta|villaggi|luoghi|quartieri|atlante)\b/;
