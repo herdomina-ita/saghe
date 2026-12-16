@@ -1,8 +1,9 @@
 /* Ricava dal PDF i personaggi e i luoghi, leggendo com'è impaginato: caratteri, titoli, tabelle.
    Riconosce: «Nome — ruolo.», le schede sotto i capitoli dei PNG, le tabelle «Luogo / Chi c'è», gli elenchi «Nome: …» sotto le città. */
+import {schedeMostri} from './scontri.js';
 import {ricava} from './tavolo.js';
 import {racconta} from './racconto.js';
-export const VERS = 5;
+export const VERS = 6;
 const pl = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’`]/g, "'").toLowerCase();
 const pul = s => s.replace(/\\~/g, '~').replace(/\s+/g, ' ').replace(/\s+([,.;:!?»)])/g, '$1').replace(/([«(])\s+/g, '$1').trim();
 const TIT = new Set('maestro mastro padre madre sorella fratello fra re regina principe principessa duca duchessa conte contessa barone baronessa lord lady ser sir dama capitano capitana comandante sergente generale gran vecchio vecchia vedova dottor dottore il lo la i gli le l un una don donna zio zia nonno nonna signore signora nonna archivista campanaro king queen prince princess duke duchess count countess baron sir captain father mother sister brother master mister madam madame mr mrs doctor burgomaster the old'.split(' '));
@@ -61,7 +62,8 @@ const frasi = (t, n) => { t = pul(t); if (t.length <= n) return t; const c = t.s
 export const estrai = (pagine, opz = {}) => {
   const {B, corpo} = blocchi(pagine); maiuscole(B); const n = nomi(B, corpo, opz); let t = {missioni: [], oggetti: [], tesori: []};
   try { t = ricava(B, corpo, titoli(B, corpo), n.luoghi, n.personaggi); } catch (e) { console.error(e); }
-  return {...n, ...t};
+  let m = {scontri: [], titoli: []}; try { m = schedeMostri(B, titoli(B, corpo)); } catch (e) { console.error(e); }
+  return {...n, ...t, ...m};
 };
 // titoli tutti in maiuscolo: li riscrivo normali; un nome vale solo se lo stesso nome compare anche nelle frasi
 const maiuscole = B => {
