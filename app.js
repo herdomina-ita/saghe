@@ -1,5 +1,5 @@
 /* Il Diario delle Saghe: archivio dei PDF delle saghe. Tutto resta sul dispositivo (IndexedDB). */
-const REV = 1;
+const REV = 2;
 const TIPI = ['Avventura', 'Libro del Master', 'Atlante', 'PNG e mostri', 'Mappe', 'Materiale per i giocatori', 'Altro'];
 const EDIZ = ['3.5', '5', '5.5', 'Altro'];
 const STATI = ['Da iniziare', 'In corso', 'Conclusa'];
@@ -113,12 +113,12 @@ const importa = async files => {
   const nomi = D.saghe.map(s => s.titolo);
   const qui = location.hash.match(/^#\/saga\/(\w+)/), inSaga = qui && saga(qui[1]);
   d.innerHTML = `<form method="dialog"><h2>${A.length > 1 ? 'Metti i PDF nel diario' : 'Metti il PDF nel diario'}</h2>${ko.length ? `<p class="err">${esc(ko.join('. '))}.</p>` : ''}
-   ${A.map((a, i) => { const s0 = a.saga || (inSaga ? inSaga.titolo : ''); const es = nomi.find(n => chiave(n) === chiave(s0)); const nuova = !es; return `<div class="file" data-i="${i}">
+   ${A.map((a, i) => { const s0 = inSaga ? inSaga.titolo : a.saga; const es = nomi.find(n => chiave(n) === chiave(s0)); const nuova = !es; return `<div class="file" data-i="${i}">
     <p class="soft">${num(a.n, 'pagina', 'pagine')} · ${peso(a.buf.byteLength)}${a.indice.length ? ' · con indice' : ''}</p>
     <label for="t${i}">Titolo</label><input id="t${i}" name="t" required value="${esc(a.titolo)}">
     <label for="s${i}">Saga</label><select id="s${i}" name="s">${opz(nomi, es)}<option value=""${nuova ? ' selected' : ''}>+ Nuova saga…</option></select>
     <div data-nuova${nuova ? '' : ' hidden'}><label for="n${i}">Nome della nuova saga</label><input id="n${i}" name="n" value="${esc(nuova ? s0 || a.titolo : '')}"></div>
-    <div class="due"><div><label for="k${i}">Che cos'è</label><select id="k${i}" name="k">${opz(TIPI, a.tipo)}</select></div><div><label for="e${i}">Edizione di D&amp;D</label><select id="e${i}" name="e"><option value="">Non indicata</option>${opz(EDIZ, a.edizione)}</select></div></div>
+    <div class="due"><div><label for="k${i}">Che cos'è</label><select id="k${i}" name="k">${opz(TIPI, a.tipo)}</select></div><div><label for="e${i}">Edizione di D&amp;D</label><select id="e${i}" name="e"><option value="">Non indicata</option>${opz(EDIZ, a.edizione || (inSaga && inSaga.edizione))}</select></div></div>
     <label class="chk" data-sost hidden><input type="checkbox" name="r" checked><span>C'è già un PDF con questo titolo: sostituiscilo e tieni segnalibri e pagina</span></label></div>`; }).join('')}
    <p class="err" data-e></p><div class="row fine"><button class="pri" value="ok" data-ok>Aggiungi al diario</button><button type="button" data-chiudi>Annulla</button></div></form>`;
   const vecchio = x => { const s = D.saghe.find(s => chiave(s.titolo) === chiave($('[name=s]', x).value || $('[name=n]', x).value)); return s && volDi(s.id).find(v => chiave(v.titolo) === chiave($('[name=t]', x).value)); };
@@ -226,13 +226,13 @@ const formCerca = (q, t) => `<form class="cerca" data-cerca><input type="search"
 const home = () => {
   const u = ultimo(D.volumi), us = u && saga(u.sagaId);
   const S = [...D.saghe].sort((a, b) => { const f = s => Math.max(s.creata, ...volDi(s.id).map(v => Math.max(v.letto, v.aggiunto))); return f(b) - f(a); });
-  return `<main class="band"><header class="testa"><p class="rev">Revisione ${REV}</p><div class="top"><h1>Il Diario delle Saghe</h1><div class="row">${D.saghe.length ? `<button class="pri" data-az="importa">${ic.piu}Aggiungi PDF</button>` : ''}<button data-az="copia">Copia di sicurezza</button></div></div></header>
+  return `<main class="band"><header class="testa"><p class="rev">Revisione ${REV}</p><div class="top"><h1>Il Diario delle Saghe</h1><div class="row">${D.saghe.length ? `<button class="pri" data-az="nuovaSaga">${ic.piu}Nuova saga</button>` : ''}<button data-az="copia">Copia di sicurezza</button></div></div></header>
   <section class="eroe"><div class="fig"></div><div class="txt">${u ? `<h2>Riprendi la lettura</h2><p><b>${esc(u.titolo)}</b><br>${esc(us.titolo)} · pagina ${u.pagina} di ${u.n}</p><div class="barra"><i style="width:${perc(u)}%"></i></div><a class="btn pri" href="#/leggi/${u.id}">Continua da pagina ${u.pagina}</a>`
     : D.volumi.length ? `<h2>Le saghe sono pronte</h2><p>Apri un PDF: il diario ricorda la pagina e qui ritrovi il punto in cui eri.</p><a class="btn pri" href="#/leggi/${D.volumi[0].id}">Leggi «${esc(D.volumi[0].titolo)}»</a>`
-    : `<h2>Tutte le tue saghe in un posto solo</h2><p>Aggiungi i PDF delle saghe: il diario li ordina, cerca una parola in tutti insieme e ricorda dove eri arrivato. Funziona anche senza rete.</p><button class="pri" data-az="importa">${ic.piu}Aggiungi il primo PDF</button>`}</div></section>
+    : S.length ? `<h2>${esc(S[0].titolo)}</h2><p>La saga è pronta: aprila e mettici dentro i suoi PDF.</p><a class="btn pri" href="#/saga/${S[0].id}">Apri la saga</a>`
+    : `<h2>Tutte le tue saghe in un posto solo</h2><p>Crea una saga e mettici dentro i suoi PDF: il diario cerca una parola in tutti insieme e ricorda dove eri arrivato. Funziona anche senza rete.</p><button class="pri" data-az="nuovaSaga">${ic.piu}Crea la prima saga</button>`}</div></section>
   ${D.volumi.length ? `<h2 class="sez">Cerca in tutte le saghe</h2>${formCerca('', 'Un nome, un luogo, un mostro…')}` : ''}
-  <h2 class="sez">Le saghe</h2>${S.length ? `<div class="shelf">${S.map(s => { const V = volDi(s.id); return `<a class="tome" href="#/saga/${s.id}">${coper(s, V[0], edTxt(s))}<div class="body"><h3>${esc(s.titolo)}</h3>${s.descr ? `<p class="soft">${esc(s.descr)}</p>` : ''}<ul class="facts"><li>${esc(s.stato)}</li><li>${num(V.length, 'PDF', 'PDF')}</li>${V.length ? `<li>${num(V.reduce((a, v) => a + v.n, 0), 'pagina', 'pagine')}</li>` : ''}${s.livelli ? `<li>Livelli ${esc(s.livelli)}</li>` : ''}</ul><div class="go"><span>Apri la saga</span></div></div></a>`; }).join('')}</div><div class="row" style="margin-top:18px"><button data-az="nuovaSaga">${ic.piu}Nuova saga vuota</button></div>`
-    : `<div class="vuoto"><p>Ancora nessuna saga. Nasce da sola quando aggiungi un PDF, oppure creane una vuota e riempila dopo.</p><button data-az="nuovaSaga">${ic.piu}Nuova saga vuota</button></div>`}</main>`;
+  ${S.length ? `<h2 class="sez">Le saghe</h2><div class="shelf">${S.map(s => { const V = volDi(s.id); return `<a class="tome" href="#/saga/${s.id}">${coper(s, V[0], edTxt(s))}<div class="body"><h3>${esc(s.titolo)}</h3>${s.descr ? `<p class="soft">${esc(s.descr)}</p>` : ''}<ul class="facts"><li>${esc(s.stato)}</li><li>${num(V.length, 'PDF', 'PDF')}</li>${V.length ? `<li>${num(V.reduce((a, v) => a + v.n, 0), 'pagina', 'pagine')}</li>` : ''}${s.livelli ? `<li>Livelli ${esc(s.livelli)}</li>` : ''}</ul><div class="go"><span>Apri la saga</span></div></div></a>`; }).join('')}</div>` : ''}</main>`;
 };
 
 const pagSaga = id => {
