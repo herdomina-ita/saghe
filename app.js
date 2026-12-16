@@ -1,6 +1,6 @@
 /* Il Diario delle Avventure: archivio dei PDF delle saghe. Tutto resta sul dispositivo (IndexedDB). */
 import {estrai, chiave as chiaveNome, VERS} from './schede.js';
-const REV = 6;
+const REV = 7;
 const TIPI = ['Avventura', 'Libro del Master', 'Atlante', 'PNG e mostri', 'Mappe', 'Materiale per i giocatori', 'Altro'];
 const EDIZ = ['3.5', '5', '5.5', 'Altro'];
 const STATI = ['Da iniziare', 'In corso', 'Conclusa'];
@@ -286,7 +286,7 @@ const modScheda = async (sid, tipo, k) => {
   if (k) $('[data-elim]', d).onclick = async () => { if (!await conferma('Togliere «' + x.nome + '»?', 'La scheda sparisce dall\'elenco. Il PDF non cambia.', 'Togli la scheda')) return; await cambiaScheda(sid, tipo, k, {via: 1}); d.close(); mostra(); };
 };
 const testoSch = t => esc(t).replace(/(^|\s)((?:Vuole|Segreto|Arco|Come interpretar\w*|Cosa mostra|Cosa nasconde|Abitanti|Classe e livello):)/g, '$1<br><b>$2</b>').replace(/^\s*<br>/, '');
-const cardSch = (x, tipo, sid) => { const pd = (x.comp[0] || {}), dove = x.dove || (pd.t ? pd.t + (pd.s ? ', ' + pd.s : '') : ''), C = x.comp.slice(0, 12);
+const cardSch = (x, tipo, sid) => { const pd = (x.comp[0] || {}), dove = x.dove || (tipo === 'personaggi' && pd.t ? 'Compare in ' + pd.t + (pd.s ? ', ' + pd.s : '') : ''), C = x.comp.slice(0, 12);
   return `<details class="sch" data-k="${esc(x.k)}"${aperti.has(x.k) ? ' open' : ''} data-cerca-in="${esc(piatto([x.nome, x.ruolo, x.dove, x.citta, x.testo].join(' ')))}"><summary><h3>${esc(x.nome)}</h3>${x.ruolo ? `<p class="ru">${esc(x.ruolo[0].toUpperCase() + x.ruolo.slice(1))}</p>` : ''}${dove ? `<p class="do">${ic.luoghi}<span>${esc(dove)}</span></p>` : ''}</summary><div class="den">${x.testo ? `<p>${testoSch(x.testo)}</p>` : ''}
    ${C.length ? `<p class="soft">${tipo === 'luoghi' ? 'Se ne parla in' : 'Si incontra o se ne parla in'}</p><ul class="comp">${C.map(c => `<li><a href="#/leggi/${c.v}/${c.p}"><span>${esc(c.t)}${c.s ? `<small>${esc(c.s)}</small>` : ''}</span><i>p. ${c.p}</i></a></li>`).join('')}</ul>${x.comp.length > 12 ? `<p class="soft">e in altri ${x.comp.length - 12} capitoli</p>` : ''}` : ''}
    <div class="row">${x.p && vol(x.v) ? `<a class="btn oro" href="#/leggi/${x.v}/${Math.min(x.p, vol(x.v).n)}">Apri a pagina ${x.p}</a>` : ''}<button data-az="modScheda" data-id="${sid}" data-tipo="${tipo}" data-k="${esc(x.k)}">${ic.penna}Modifica</button></div></div></details>`; };
@@ -303,7 +303,7 @@ const pagSchede = async (sid, tipo) => {
    ${gr.length ? `<section class="gsch"><h2 class="sez">${T.altri}</h2>${gr.map(([c, l]) => `<details class="grup" data-k="g|${esc(c)}"${aperti.has('g|' + c) || gr.length === 1 ? ' open' : ''}><summary><h3>${esc(c || 'Nel resto dell\'avventura')}</h3><span>${num(l.length, T.uno, T.piu)}</span></summary><div class="gri">${l.map(x => cardSch(x, tipo, sid)).join('')}</div></details>`).join('')}</section>` : ''}`
     : `<div class="vuoto" style="margin-top:18px"><p>In questi PDF non ho riconosciuto ${T.piu}. Di solito li trovo quando il testo li presenta con una scheda, un titolo o una tabella. Puoi aggiungerli a mano.</p><button class="oro" data-az="nuovaScheda" data-id="${sid}" data-tipo="${tipo}">${ic.piu}${T.nuovo}</button></div>`}</main>`;
 };
-const contaSchede = async sid => { for (const k of Object.keys(SCH)) { const e = () => $(`.due-sch [data-n="${k}"]`); if (!e()) return; try { const n = (await schede(sid, k, (i, t) => { $$('.due-sch small').forEach(x => x.textContent = `Leggo il PDF: ${Math.round(i / t * 100)}%`); })).length; if (e() && location.hash.includes(sid)) e().textContent = n ? num(n, 'scheda', 'schede') : 'Nessuna scheda'; } catch (x) { console.error(x); if (e()) e().textContent = 'Apri per vederli'; } } };
+const contaSchede = async sid => { for (const k of Object.keys(SCH)) { const e = () => $(`.due-sch [data-n="${k}"]`); if (!e()) return; try { const X = await schede(sid, k, (i, t) => { $$('.due-sch small').forEach(x => x.textContent = `Leggo il PDF: ${Math.round(i / t * 100)}%`); }), n = X.length, pr = X.filter(x => x.imp).length; if (e() && location.hash.includes(sid)) e().textContent = n ? pr && pr < n ? `${pr} principali, ${n} in tutto` : num(n, 'scheda', 'schede') : 'Nessuna scheda'; } catch (x) { console.error(x); if (e()) e().textContent = 'Apri per vederli'; } } };
 
 /* ---------- lettore ---------- */
 let L = null; const mis = document.createElement('canvas').getContext('2d');
