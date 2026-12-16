@@ -1,6 +1,6 @@
-# Il Diario delle Saghe
+# Il Diario delle Avventure
 
-Archivio delle saghe scritte: si importano i PDF, si leggono, si cerca una parola in tutti insieme e si tengono segnalibri e note del Master.
+Archivio delle avventure scritte: si importano i PDF, si leggono, si cerca una parola in tutti insieme e si tengono segnalibri e note del Master.
 
 Indirizzo dell'app: https://herdomina-ita.github.io/saghe/
 

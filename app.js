@@ -1,5 +1,5 @@
-/* Il Diario delle Saghe: archivio dei PDF delle saghe. Tutto resta sul dispositivo (IndexedDB). */
-const REV = 4;
+/* Il Diario delle Avventure: archivio dei PDF delle saghe. Tutto resta sul dispositivo (IndexedDB). */
+const REV = 5;
 const TIPI = ['Avventura', 'Libro del Master', 'Atlante', 'PNG e mostri', 'Mappe', 'Materiale per i giocatori', 'Altro'];
 const EDIZ = ['3.5', '5', '5.5', 'Altro'];
 const STATI = ['Da iniziare', 'In corso', 'Conclusa'];
@@ -86,7 +86,7 @@ const analizza = async (file, passo) => {
     const nome = file.name.replace(/\.pdf$/i, '').replace(/[_]+/g, ' ').trim();
     const ti = String(info.Title || '').trim(), titolo = ti && !/^(untitled|anonymous|senza titolo|microsoft word)/i.test(ti) ? ti : nome;
     const dove = chiave(titolo + ' ' + nome + ' ' + (pagine[0] || '').slice(0, 600));
-    const nota = et.saga || (D.saghe.find(s => chiave(s.titolo) && dove.includes(chiave(s.titolo))) || {}).titolo || '';
+    const nota = et.avventura || et.saga || (D.saghe.find(s => chiave(s.titolo) && dove.includes(chiave(s.titolo))) || {}).titolo || '';
     const tipo = TIPI.find(t => chiave(t) === chiave(et.tipo)) || (/atlante/.test(dove) ? 'Atlante' : /mapp[ae]/.test(chiave(titolo)) ? 'Mappe' : /libro del master|guida del master/.test(dove) ? 'Libro del Master' : 'Avventura');
     const edizione = EDIZ.includes(et.edizione) ? et.edizione : /\b3 5\b/.test(dove) ? '3.5' : /\b5 5\b/.test(dove) ? '5.5' : /\b5e\b/.test(dove) ? '5' : '';
     return {buf, pagine, misure, cop, titolo, saga: nota, tipo, edizione, livelli: et.livelli || '', ordine: parseFloat(et.volume) || 0, indice: await indicePdf(doc), n: doc.numPages};
@@ -111,13 +111,13 @@ const importa = async files => {
   }
   if (!A.length) { $('h2', d).textContent = 'PDF non importato'; $('[data-p]', d).textContent = ko.join('. ') + '.'; $('.barra', d).outerHTML = '<div class="row fine"><button data-chiudi>Chiudi</button></div>'; return; }
   const nomi = D.saghe.map(s => s.titolo);
-  const qui = location.hash.match(/^#\/saga\/(\w+)/), inSaga = qui && saga(qui[1]);
+  const qui = location.hash.match(/^#\/(?:avventura|saga)\/(\w+)/), inSaga = qui && saga(qui[1]);
   d.innerHTML = `<form method="dialog"><h2>${A.length > 1 ? 'Metti i PDF nel diario' : 'Metti il PDF nel diario'}</h2>${ko.length ? `<p class="err">${esc(ko.join('. '))}.</p>` : ''}
    ${A.map((a, i) => { const s0 = inSaga ? inSaga.titolo : a.saga; const es = nomi.find(n => chiave(n) === chiave(s0)); const nuova = !es; return `<div class="file" data-i="${i}">
     <p class="soft">${num(a.n, 'pagina', 'pagine')} · ${peso(a.buf.byteLength)}${a.indice.length ? ' · con indice' : ''}</p>
     <label for="t${i}">Titolo</label><input id="t${i}" name="t" required value="${esc(a.titolo)}">
-    <label for="s${i}">Saga</label><select id="s${i}" name="s">${opz(nomi, es)}<option value=""${nuova ? ' selected' : ''}>+ Nuova saga…</option></select>
-    <div data-nuova${nuova ? '' : ' hidden'}><label for="n${i}">Nome della nuova saga</label><input id="n${i}" name="n" value="${esc(nuova ? s0 || a.titolo : '')}"></div>
+    <label for="s${i}">Avventura</label><select id="s${i}" name="s">${opz(nomi, es)}<option value=""${nuova ? ' selected' : ''}>+ Nuova avventura…</option></select>
+    <div data-nuova${nuova ? '' : ' hidden'}><label for="n${i}">Nome della nuova avventura</label><input id="n${i}" name="n" value="${esc(nuova ? s0 || a.titolo : '')}"></div>
     <div class="due"><div><label for="k${i}">Che cos'è</label><select id="k${i}" name="k">${opz(TIPI, a.tipo)}</select></div><div><label for="e${i}">Edizione di D&amp;D</label><select id="e${i}" name="e"><option value="">Non indicata</option>${opz(EDIZ, a.edizione || (inSaga && inSaga.edizione))}</select></div></div>
     <label class="chk" data-sost hidden><input type="checkbox" name="r" checked><span>C'è già un PDF con questo titolo: sostituiscilo e tieni segnalibri e pagina</span></label></div>`; }).join('')}
    <p class="err" data-e></p><div class="row fine"><button class="pri" value="ok" data-ok>Aggiungi al diario</button><button type="button" data-chiudi>Annulla</button></div></form>`;
@@ -126,7 +126,7 @@ const importa = async files => {
   agg(); d.addEventListener('input', agg);
   $('form', d).onsubmit = async e => {
     e.preventDefault(); const b = $('[data-ok]', d); const X = $$('.file', d);
-    if (X.some(x => !$('[name=s]', x).value && !$('[name=n]', x).value.trim())) { $('[data-e]', d).textContent = 'Scrivi il nome della nuova saga.'; return; }
+    if (X.some(x => !$('[name=s]', x).value && !$('[name=n]', x).value.trim())) { $('[data-e]', d).textContent = 'Scrivi il nome della nuova avventura.'; return; }
     b.disabled = true; b.textContent = 'Salvo…'; let ult;
     try {
       for (const x of X) {
@@ -142,36 +142,36 @@ const importa = async files => {
       }
       d.close(); toast(X.length > 1 ? num(X.length, 'PDF aggiunto', 'PDF aggiunti') : 'PDF aggiunto al diario');
       try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (_) {}
-      if (location.hash === '#/saga/' + ult) mostra(); else location.hash = '#/saga/' + ult;
+      if (location.hash === '#/avventura/' + ult) mostra(); else location.hash = '#/avventura/' + ult;
     } catch (err) { console.error(err); b.disabled = false; b.textContent = 'Riprova'; $('[data-e]', d).textContent = erroreSpazio(err); }
   };
 };
 
 const modSaga = s => {
   const n = !s; s = s || {id: nid(), titolo: '', edizione: '', livelli: '', stato: STATI[0], descr: '', cop: null, creata: Date.now()};
-  const d = finestra(`<form method="dialog"><h2>${n ? 'Nuova saga' : 'Modifica la saga'}</h2><label for="mt">Titolo</label><input id="mt" required value="${esc(s.titolo)}">
+  const d = finestra(`<form method="dialog"><h2>${n ? 'Nuova avventura' : 'Modifica l\'avventura'}</h2><label for="mt">Titolo</label><input id="mt" required value="${esc(s.titolo)}">
    <div class="due"><div><label for="me">Edizione di D&amp;D</label><select id="me"><option value="">Non indicata</option>${opz(EDIZ, s.edizione)}</select></div><div><label for="ml">Livelli</label><input id="ml" placeholder="1-20" value="${esc(s.livelli)}"></div></div>
    <label for="ms">A che punto è</label><select id="ms">${opz(STATI, s.stato)}</select>
    <label for="md">Di cosa parla</label><textarea id="md">${esc(s.descr)}</textarea>
    <label for="mc">Immagine di copertina</label><input id="mc" type="file" accept="image/*"><p class="soft">${s.cop ? 'Ne hai già scelta una.' : 'Se non la scegli, uso la prima pagina del primo PDF.'}</p>
    ${s.cop ? '<label class="chk"><input type="checkbox" id="mx"><span>Togli l\'immagine e torna alla prima pagina del PDF</span></label>' : ''}
-   <p class="err" data-e></p><div class="row fine"><button class="pri">Salva</button><button type="button" data-chiudi>Annulla</button>${n ? '' : '<button type="button" class="del" data-elim>Elimina la saga</button>'}</div></form>`);
+   <p class="err" data-e></p><div class="row fine"><button class="pri">Salva</button><button type="button" data-chiudi>Annulla</button>${n ? '' : '<button type="button" class="del" data-elim>Elimina l\'avventura</button>'}</div></form>`);
   $('form', d).onsubmit = async e => { e.preventDefault(); const tt = $('#mt', d).value.trim(); if (!tt) return;
-    if (D.saghe.some(x => x.id !== s.id && chiave(x.titolo) === chiave(tt))) { $('[data-e]', d).textContent = 'Hai già una saga con questo titolo.'; return; }
+    if (D.saghe.some(x => x.id !== s.id && chiave(x.titolo) === chiave(tt))) { $('[data-e]', d).textContent = 'Hai già un\'avventura con questo titolo.'; return; }
     let cop = $('#mx', d) && $('#mx', d).checked ? null : s.cop; const f = $('#mc', d).files[0];
     try { if (f) { const b = await createImageBitmap(f), k = Math.min(1, 1200 / Math.max(b.width, b.height)), c = document.createElement('canvas'); c.width = b.width * k; c.height = b.height * k; c.getContext('2d').drawImage(b, 0, 0, c.width, c.height); cop = await new Promise(r => c.toBlob(r, 'image/jpeg', .85)).then(b => b.arrayBuffer()); }
     } catch (_) { $('[data-e]', d).textContent = 'Non riesco a leggere questa immagine. Provane un\'altra.'; return; }
     try { await scrivi([['saghe', {...s, titolo: tt, edizione: $('#me', d).value, livelli: $('#ml', d).value.trim(), stato: $('#ms', d).value, descr: $('#md', d).value.trim(), cop}]]); } catch (x) { $('[data-e]', d).textContent = erroreSpazio(x); return; }
-    await carica(); d.close(); if (n) location.hash = '#/saga/' + s.id; else mostra(); };
+    await carica(); d.close(); if (n) location.hash = '#/avventura/' + s.id; else mostra(); };
   if (!n) $('[data-elim]', d).onclick = async () => { const V = volDi(s.id), N = D.note.filter(x => x.sagaId === s.id);
-    if (!await conferma('Eliminare «' + s.titolo + '»?', `Spariscono da questo dispositivo anche ${num(V.length, 'PDF', 'PDF')} e ${num(N.length, 'nota', 'note')}. Non si può annullare.`, 'Elimina la saga')) return;
-    await scrivi([], [['saghe', s.id], ...V.flatMap(v => [['volumi', v.id], ['file', v.id], ['testi', v.id]]), ...N.map(x => ['note', x.id])]); testiC = null; await carica(); d.close(); location.hash = '#/saghe'; };
+    if (!await conferma('Eliminare «' + s.titolo + '»?', `Spariscono da questo dispositivo anche ${num(V.length, 'PDF', 'PDF')} e ${num(N.length, 'nota', 'note')}. Non si può annullare.`, 'Elimina l\'avventura')) return;
+    await scrivi([], [['saghe', s.id], ...V.flatMap(v => [['volumi', v.id], ['file', v.id], ['testi', v.id]]), ...N.map(x => ['note', x.id])]); testiC = null; await carica(); d.close(); location.hash = '#/avventure'; };
 };
 
 const modVol = v => {
   const d = finestra(`<form method="dialog"><h2>Modifica il PDF</h2><label for="vt">Titolo</label><input id="vt" required value="${esc(v.titolo)}"><label for="vk">Che cos'è</label><select id="vk">${opz(TIPI, v.tipo)}</select>
-   <label for="vs">Saga</label><select id="vs">${D.saghe.map(s => `<option value="${s.id}"${s.id === v.sagaId ? ' selected' : ''}>${esc(s.titolo)}</option>`).join('')}</select>
-   <label for="vo">Posizione nella saga</label><input id="vo" type="number" step="any" value="${v.ordine ?? 1}">
+   <label for="vs">Avventura</label><select id="vs">${D.saghe.map(s => `<option value="${s.id}"${s.id === v.sagaId ? ' selected' : ''}>${esc(s.titolo)}</option>`).join('')}</select>
+   <label for="vo">Posizione nell'avventura</label><input id="vo" type="number" step="any" value="${v.ordine ?? 1}">
    <div class="row fine"><button class="pri">Salva</button><button type="button" data-sc>Scarica il PDF</button><button type="button" class="del" data-elim>Elimina</button><button type="button" data-chiudi>Annulla</button></div></form>`);
   $('form', d).onsubmit = async e => { e.preventDefault(); const t = $('#vt', d).value.trim(); if (!t) return; await scrivi([['volumi', {...v, titolo: t, tipo: $('#vk', d).value, sagaId: $('#vs', d).value, ordine: parseFloat($('#vo', d).value) || 0}]]); await carica(); d.close(); mostra(); };
   $('[data-sc]', d).onclick = async () => scarica(new Blob([(await uno('file', v.id)).buf], {type: 'application/pdf'}), v.titolo.replace(/[\\/:*?"<>|]+/g, ' ') + '.pdf');
@@ -195,25 +195,24 @@ const copia = async () => {
   for (const v of D.volumi) J.file.push({id: v.id, buf: metti((await uno('file', v.id)).buf)});
   J.bin = bin.map(b => b.byteLength);
   const t = new TextEncoder().encode(JSON.stringify(J)), l = new DataView(new ArrayBuffer(4)); l.setUint32(0, t.length);
-  scarica(new Blob([MAGIA, l, t, ...bin]), 'diario-saghe-' + oggi() + '.saghe'); toast('Copia di sicurezza creata');
+  scarica(new Blob([MAGIA, l, t, ...bin]), 'diario-avventure-' + oggi() + '.diario'); toast('Copia di sicurezza creata');
 };
 const ripristina = async f => {
   try {
     if (await f.slice(0, 7).text() !== MAGIA) throw 0;
     const n = new DataView(await f.slice(7, 11).arrayBuffer()).getUint32(0), J = JSON.parse(await f.slice(11, 11 + n).text());
     const off = []; let o = 11 + n; for (const b of J.bin) { off.push(o); o += b; } if (o !== f.size) throw 0;
-    if (!await conferma('Rimettere questa copia?', `Contiene ${num(J.saghe.length, 'saga', 'saghe')} e ${num(J.volumi.length, 'PDF', 'PDF')}, salvati il ${new Date(J.quando).toLocaleDateString('it-IT')}. Quello che è già nel diario resta; le stesse saghe tornano com'erano nella copia.`, 'Rimetti la copia')) return;
+    if (!await conferma('Ripristinare questa copia?', `Contiene ${num(J.saghe.length, 'avventura', 'avventure')} e ${num(J.volumi.length, 'PDF', 'PDF')}, salvati il ${new Date(J.quando).toLocaleDateString('it-IT')}. Quello che è già nel diario resta; le stesse avventure tornano com'erano nella copia.`, 'Ripristina la copia')) return;
     const leggi = x => x ? f.slice(off[x.b], off[x.b] + x.n).arrayBuffer() : null;
     for (const s of J.saghe) await scrivi([['saghe', {...s, cop: await leggi(s.cop)}]]);
     for (const v of J.volumi) await scrivi([['volumi', {...v, cop: await leggi(v.cop)}], ['file', {id: v.id, buf: await leggi(J.file.find(x => x.id === v.id).buf)}], ['testi', J.testi.find(x => x.id === v.id)]]);
-    await scrivi(J.note.map(x => ['note', x])); testiC = null; await carica(); mostra(); toast('Copia rimessa nel diario');
-  } catch (e) { console.error(e); finestra(`<h2>Copia non rimessa</h2><p class="soft">${e === 0 || e instanceof SyntaxError ? 'Questo file non è una copia del Diario delle Saghe, oppure è incompleto.' : esc(erroreSpazio(e))}</p><div class="row fine"><button data-chiudi>Chiudi</button></div>`); }
+    await scrivi(J.note.map(x => ['note', x])); testiC = null; await carica(); mostra(); toast('Copia ripristinata');
+  } catch (e) { console.error(e); finestra(`<h2>Copia non ripristinata</h2><p class="soft">${e === 0 || e instanceof SyntaxError ? 'Questo file non è una copia del Diario delle Avventure, oppure è incompleto.' : esc(erroreSpazio(e))}</p><div class="row fine"><button data-chiudi>Chiudi</button></div>`); }
 };
 const impostazioni = async () => {
   let sp = ''; try { const e = await navigator.storage.estimate(); sp = `Il diario occupa circa ${peso(D.volumi.reduce((a, v) => a + v.peso, 0))}; il browser gli lascia fino a ${peso(e.quota)}.`; } catch (_) {}
-  const d = finestra(`<h2>Copia di sicurezza</h2><p class="soft">PDF, note e segnalibri stanno solo su questo dispositivo. Con la copia li conservi in un unico file e li porti su un altro telefono o sul PC. ${sp}</p><div class="row fine"><button class="pri" data-c ${D.saghe.length ? '' : 'disabled'}>Crea la copia</button><button data-r>Rimetti una copia</button><button data-chiudi>Chiudi</button></div>`);
+  const d = finestra(`<h2>Copia di sicurezza</h2><p class="soft">PDF, note e segnalibri stanno solo su questo dispositivo. Con la copia li conservi in un unico file e li porti su un altro telefono o sul PC, dove li riprendi con «Ripristina copia». ${sp}</p><div class="row fine"><button class="pri" data-c ${D.saghe.length ? '' : 'disabled'}>Crea la copia</button><button data-chiudi>Chiudi</button></div>`);
   $('[data-c]', d).onclick = async e => { e.target.disabled = true; try { await copia(); d.close(); } catch (x) { console.error(x); toast('Non riesco a creare la copia.'); e.target.disabled = false; } };
-  $('[data-r]', d).onclick = () => { d.close(); $('#scegliCopia').click(); };
 };
 
 /* ---------- pagine ---------- */
@@ -223,30 +222,26 @@ const ultimo = vs => vs.filter(v => v.letto).sort((a, b) => b.letto - a.letto)[0
 const perc = v => v.n < 2 ? (v.letto ? 100 : 0) : Math.round((v.pagina - 1) / (v.n - 1) * 100);
 const formCerca = (q, t) => `<form class="cerca" data-cerca><input type="search" name="q" aria-label="${t}" placeholder="${t}" value="${esc(q)}"><button class="oro" aria-label="Cerca">${ic.cerca}</button></form>`;
 
-const home = () => {
-  const u = ultimo(D.volumi), us = u && saga(u.sagaId), apri = c => `<a class="btn ${c}" href="#/saghe">${ic.libro}Apri le saghe</a>`;
-  return `<main class="band"><header class="testa"><p class="rev">Revisione ${REV}</p><div class="top"><h1>Il Diario delle Saghe</h1><button data-az="copia">Copia di sicurezza</button></div></header>
-  <section class="eroe"><div class="fig"></div><div class="txt">${u ? `<h2>Riprendi la lettura</h2><p><b>${esc(u.titolo)}</b><br>${esc(us.titolo)} · pagina ${u.pagina} di ${u.n}</p><div class="barra"><i style="width:${perc(u)}%"></i></div><a class="btn pri" href="#/leggi/${u.id}">Continua da pagina ${u.pagina}</a>${apri('oro')}`
-    : `<h2>Tutte le tue saghe in un posto solo</h2><p>Ogni saga con i suoi PDF e le tue note: il diario cerca una parola in tutti insieme e ricorda dove eri arrivato. Funziona anche senza rete.</p>${apri('pri')}`}</div></section>
-  ${D.volumi.length ? `<h2 class="sez">Cerca in tutte le saghe</h2>${formCerca('', 'Un nome, un luogo, un mostro…')}` : ''}</main>`;
-};
+const home = () => `<main class="band"><header class="testa"><p class="rev">Revisione ${REV}</p><div class="top"><h1>Il Diario delle Avventure</h1><div class="row"><button data-az="copia">Copia di sicurezza</button><button data-az="ripristina">Ripristina copia</button></div></div></header>
+  <section class="eroe"><div class="fig"></div><div class="txt"><h2>Tutte le tue avventure in un posto solo</h2><p>Ogni avventura con i suoi PDF e le tue note: il diario cerca una parola in tutti insieme e ricorda dove eri arrivato. Funziona anche senza rete.</p><a class="btn pri" href="#/avventure">Apri avventura</a></div></section>
+  ${D.volumi.length ? `<h2 class="sez">Cerca in tutte le avventure</h2>${formCerca('', 'Un nome, un luogo, un mostro…')}` : ''}</main>`;
 const pagSaghe = () => {
   const f = s => Math.max(s.creata, ...volDi(s.id).map(v => Math.max(v.letto, v.aggiunto))), S = [...D.saghe].sort((a, b) => f(b) - f(a));
-  return `<main class="band"><header class="testa"><div class="top"><a class="btn" href="#/">${ic.ind}Inizio</a>${S.length ? `<button class="pri" data-az="nuovaSaga">${ic.piu}Nuova saga</button>` : ''}</div></header><h1 style="margin-bottom:20px">Le saghe</h1>
-  ${S.length ? `<div class="shelf">${S.map(s => { const V = volDi(s.id); return `<a class="tome" href="#/saga/${s.id}">${coper(s, V[0], edTxt(s))}<div class="body"><h3>${esc(s.titolo)}</h3>${s.descr ? `<p class="soft">${esc(s.descr)}</p>` : ''}<ul class="facts"><li>${esc(s.stato)}</li><li>${num(V.length, 'PDF', 'PDF')}</li>${V.length ? `<li>${num(V.reduce((a, v) => a + v.n, 0), 'pagina', 'pagine')}</li>` : ''}${s.livelli ? `<li>Livelli ${esc(s.livelli)}</li>` : ''}</ul><div class="go"><span>Apri la saga</span></div></div></a>`; }).join('')}</div>`
-    : `<div class="vuoto"><p>Ancora nessuna saga. Creane una, poi mettici dentro i suoi PDF.</p><button class="pri" data-az="nuovaSaga">${ic.piu}Crea la prima saga</button></div>`}</main>`;
+  return `<main class="band"><header class="testa"><div class="top"><a class="btn" href="#/">${ic.ind}Inizio</a>${S.length ? `<button class="pri" data-az="nuovaSaga">${ic.piu}Nuova avventura</button>` : ''}</div></header><h1 style="margin-bottom:20px">Le avventure</h1>
+  ${S.length ? `<div class="shelf">${S.map(s => { const V = volDi(s.id); return `<a class="tome" href="#/avventura/${s.id}">${coper(s, V[0], edTxt(s))}<div class="body"><h3>${esc(s.titolo)}</h3>${s.descr ? `<p class="soft">${esc(s.descr)}</p>` : ''}<ul class="facts"><li>${esc(s.stato)}</li><li>${num(V.length, 'PDF', 'PDF')}</li>${V.length ? `<li>${num(V.reduce((a, v) => a + v.n, 0), 'pagina', 'pagine')}</li>` : ''}${s.livelli ? `<li>Livelli ${esc(s.livelli)}</li>` : ''}</ul><div class="go"><span>Apri avventura</span></div></div></a>`; }).join('')}</div>`
+    : `<div class="vuoto"><p>Ancora nessuna avventura. Creane una, poi mettici dentro i suoi PDF.</p><button class="pri" data-az="nuovaSaga">${ic.piu}Crea la prima avventura</button></div>`}</main>`;
 };
 
 const pagSaga = id => {
-  const s = saga(id); if (!s) return nulla('Questa saga non c\'è più.');
+  const s = saga(id); if (!s) return nulla('Questa avventura non c\'è più.');
   const V = volDi(id), u = ultimo(V) || V[0], N = D.note.filter(n => n.sagaId === id).sort((a, b) => b.data.localeCompare(a.data) || b.creata - a.creata);
-  return `<main class="band"><header class="testa"><div class="top"><a class="btn" href="#/saghe">${ic.ind}Tutte le saghe</a><button data-az="modSaga" data-id="${id}">${ic.penna}Modifica</button></div></header>
+  return `<main class="band"><header class="testa"><div class="top"><a class="btn" href="#/avventure">${ic.ind}Tutte le avventure</a><button data-az="modSaga" data-id="${id}">${ic.penna}Modifica</button></div></header>
   <section class="tsaga">${coper(s, V[0], edTxt(s))}<div class="inf"><h1>${esc(s.titolo)}</h1><ul class="facts"><li>${esc(s.stato)}</li>${s.livelli ? `<li>Livelli ${esc(s.livelli)}</li>` : ''}<li>${num(V.length, 'PDF', 'PDF')}</li></ul>${s.descr ? `<p class="descr">${esc(s.descr)}</p>` : ''}${u ? `<div><a class="btn pri" href="#/leggi/${u.id}">${u.letto ? 'Continua da pagina ' + u.pagina : 'Comincia a leggere'}</a></div>` : ''}</div></section>
-  ${V.length ? `<h2 class="sez">Cerca in questa saga</h2>${formCerca('', 'Cerca in ' + esc(s.titolo)).replace('data-cerca', `data-cerca="${id}"`)}` : ''}
-  <h2 class="sez">I libri</h2>${V.length ? `<div class="voll">${V.map(v => `<article class="vol"><a href="#/leggi/${v.id}" tabindex="-1" aria-hidden="true"><img class="mini" alt="" src="${url('v' + v.id, v.cop)}"></a><div><h3><a href="#/leggi/${v.id}">${esc(v.titolo)}</a></h3><p class="soft">${esc(v.tipo)} · ${num(v.n, 'pagina', 'pagine')}${v.segnalibri.length ? ' · ' + num(v.segnalibri.length, 'segnalibro', 'segnalibri') : ''}</p>${v.letto ? `<div class="barra" role="img" aria-label="Sei a pagina ${v.pagina} di ${v.n}"><i style="width:${perc(v)}%"></i></div>` : ''}</div><button class="quad" data-az="modVol" data-id="${v.id}" aria-label="Modifica ${esc(v.titolo)}">${ic.punti}</button></article>`).join('')}</div><div class="row" style="margin-top:14px"><button class="oro" data-az="importa">${ic.piu}Aggiungi PDF</button></div>` : `<div class="vuoto"><p>Questa saga non ha ancora PDF.</p><button class="pri" data-az="importa">${ic.piu}Aggiungi PDF</button></div>`}
+  ${V.length ? `<h2 class="sez">Cerca in questa avventura</h2>${formCerca('', 'Cerca in ' + esc(s.titolo)).replace('data-cerca', `data-cerca="${id}"`)}` : ''}
+  <h2 class="sez">I libri</h2>${V.length ? `<div class="voll">${V.map(v => `<article class="vol"><a href="#/leggi/${v.id}" tabindex="-1" aria-hidden="true"><img class="mini" alt="" src="${url('v' + v.id, v.cop)}"></a><div><h3><a href="#/leggi/${v.id}">${esc(v.titolo)}</a></h3><p class="soft">${esc(v.tipo)} · ${num(v.n, 'pagina', 'pagine')}${v.segnalibri.length ? ' · ' + num(v.segnalibri.length, 'segnalibro', 'segnalibri') : ''}</p>${v.letto ? `<div class="barra" role="img" aria-label="Sei a pagina ${v.pagina} di ${v.n}"><i style="width:${perc(v)}%"></i></div>` : ''}</div><button class="quad" data-az="modVol" data-id="${v.id}" aria-label="Modifica ${esc(v.titolo)}">${ic.punti}</button></article>`).join('')}</div><div class="row" style="margin-top:14px"><button class="oro" data-az="importa">${ic.piu}Aggiungi PDF</button></div>` : `<div class="vuoto"><p>Questa avventura non ha ancora PDF.</p><button class="pri" data-az="importa">${ic.piu}Aggiungi PDF</button></div>`}
   <h2 class="sez">Note del Master</h2>${N.length ? `<div class="voci">${N.map(n => `<article class="voce"><p class="soft">${esc(dataIt(n.data))}</p><h3>${esc(n.titolo)}</h3><p class="t">${esc(n.testo)}</p><div class="row">${n.pag && vol(n.volId) ? `<a class="btn oro" href="#/leggi/${n.volId}/${Math.min(n.pag, vol(n.volId).n)}">Vai a pagina ${n.pag}</a>` : ''}<button data-az="modNota" data-id="${n.id}">${ic.penna}Modifica</button></div></article>`).join('')}</div><div class="row" style="margin-top:14px"><button class="oro" data-az="nuovaNota" data-id="${id}">${ic.piu}Nuova nota</button></div>` : `<div class="vuoto"><p>Cosa è successo al tavolo, cosa ricordare per la prossima volta.</p><button class="oro" data-az="nuovaNota" data-id="${id}">${ic.piu}Scrivi la prima nota</button></div>`}</main>`;
 };
-const nulla = t => `<main class="band"><div class="vuoto"><p>${t}</p><p style="margin-top:12px"><a class="btn" href="#/saghe">Torna alle saghe</a></p></div></main>`;
+const nulla = t => `<main class="band"><div class="vuoto"><p>${t}</p><p style="margin-top:12px"><a class="btn" href="#/avventure">Torna alle avventure</a></p></div></main>`;
 
 let testiC; const testi = async () => testiC ||= new Map((await tutti('testi')).map(t => [t.id, t.p.map(s => [s, piatto(s)])]));
 const trova = (pp, q) => { const k = piatto(q.trim().replace(/\s+/g, ' ')), out = []; if (k.length < 2) return out; pp.forEach(([s, f], i) => { let j = f.indexOf(k), n = 0; const primo = j; while (j >= 0) { n++; j = f.indexOf(k, j + k.length); } if (n) { const a = Math.max(0, primo - 50), b = primo + k.length; out.push({p: i + 1, n, h: (a ? '…' : '') + esc(s.slice(a, primo)) + '<mark>' + esc(s.slice(primo, b)) + '</mark>' + esc(s.slice(b, b + 90)) + (b + 90 < s.length ? '…' : '')}); } }); return out; };
@@ -254,9 +249,9 @@ const pagCerca = async (q, sid) => {
   const s = sid && saga(sid), T = await testi(), V = (s ? volDi(sid) : D.volumi); let tot = 0;
   const G = V.map(v => { const r = trova(T.get(v.id) || [], q); tot += r.reduce((a, x) => a + x.n, 0); return {v, r}; }).filter(g => g.r.length).sort((a, b) => b.r.length - a.r.length);
   const k = piatto(q.trim()), N = k.length < 2 ? [] : D.note.filter(n => (!sid || n.sagaId === sid) && piatto(n.titolo + ' ' + n.testo).includes(k));
-  return `<main class="band"><header class="testa"><div class="top"><a class="btn" href="${s ? '#/saga/' + sid : '#/'}">${ic.ind}${s ? esc(s.titolo) : 'Inizio'}</a></div></header>${formCerca(q, s ? 'Cerca in ' + esc(s.titolo) : 'Cerca in tutte le saghe').replace('data-cerca', `data-cerca="${sid || ''}"`)}
+  return `<main class="band"><header class="testa"><div class="top"><a class="btn" href="${s ? '#/avventura/' + sid : '#/'}">${ic.ind}${s ? esc(s.titolo) : 'Inizio'}</a></div></header>${formCerca(q, s ? 'Cerca in ' + esc(s.titolo) : 'Cerca in tutte le avventure').replace('data-cerca', `data-cerca="${sid || ''}"`)}
   <p class="soft" style="margin-top:14px" role="status">${k.length < 2 ? 'Scrivi almeno due lettere.' : tot || N.length ? `«${esc(q)}»: ${num(tot, 'volta', 'volte')} in ${num(G.length, 'PDF', 'PDF')}${N.length ? ' e in ' + num(N.length, 'nota', 'note') : ''}` : `Nessun risultato per «${esc(q)}». Prova con una parola sola o più corta.`}</p>
-  ${N.length ? `<h2 class="sez">Nelle note</h2>${N.map(n => `<a class="ris" href="#/saga/${n.sagaId}"><b>${esc(n.titolo)}</b><br>${esc(n.testo.slice(0, 140))}</a>`).join('')}` : ''}
+  ${N.length ? `<h2 class="sez">Nelle note</h2>${N.map(n => `<a class="ris" href="#/avventura/${n.sagaId}"><b>${esc(n.titolo)}</b><br>${esc(n.testo.slice(0, 140))}</a>`).join('')}` : ''}
   ${G.map(g => `<h2 class="sez">${esc(g.v.titolo)}</h2>${s ? '' : `<p class="soft" style="margin:-8px 0 10px">${esc(saga(g.v.sagaId).titolo)}</p>`}${g.r.slice(0, 40).map(x => `<a class="ris" href="#/leggi/${g.v.id}/${x.p}?q=${encodeURIComponent(q)}"><b>Pagina ${x.p}</b>${x.n > 1 ? ` <span class="soft">· ${x.n} volte</span>` : ''}<br>${x.h}</a>`).join('')}${g.r.length > 40 ? `<p class="soft">Altre ${g.r.length - 40} pagine: aprilo e cerca lì dentro per vederle tutte.</p>` : ''}`).join('')}</main>`;
 };
 
@@ -267,7 +262,7 @@ const salvaPos = l => { if (!l || !l.pronto) return; const i = D.volumi.findInde
 const leggi = async (id, pag, q) => {
   const v = vol(id); if (!v) { $('#app').innerHTML = nulla('Questo PDF non c\'è più.'); return; }
   const l = L = {v, p: pag || v.pagina, f: pag ? 0 : v.frac || 0, q: q || '', z: 1, vivo: true, pag: new Map(), tab: 'indice'};
-  $('#app').innerHTML = `<div id="lett"><div class="su"><a class="btn quad" href="#/saga/${v.sagaId}" aria-label="Torna alla saga">${ic.ind}</a><div class="tit"><b>${esc(v.titolo)}</b><span>${esc(saga(v.sagaId).titolo)}</span></div><button class="quad" data-l="cerca" aria-label="Cerca in questo PDF">${ic.cerca}</button><button class="quad" data-l="segna" aria-label="Segnalibro">${ic.segna}</button></div>
+  $('#app').innerHTML = `<div id="lett"><div class="su"><a class="btn quad" href="#/avventura/${v.sagaId}" aria-label="Torna all'avventura">${ic.ind}</a><div class="tit"><b>${esc(v.titolo)}</b><span>${esc(saga(v.sagaId).titolo)}</span></div><button class="quad" data-l="cerca" aria-label="Cerca in questo PDF">${ic.cerca}</button><button class="quad" data-l="segna" aria-label="Segnalibro">${ic.segna}</button></div>
    <div class="mezzo"><div id="pagine" tabindex="0" aria-label="Pagine"><div class="in"><p class="soft" style="text-align:center;padding:40px">Apro il PDF…</p></div></div><aside id="cass" hidden></aside></div>
    <div class="giu"><button data-l="indice">${ic.lista}<span class="et">Indice</span></button><button class="quad" data-l="meno" aria-label="Rimpicciolisci">${ic.meno}</button><button class="num" data-l="vai" aria-label="Vai a una pagina"></button><button class="quad" data-l="piu" aria-label="Ingrandisci">${ic.piu}</button><button data-l="nota">${ic.penna}<span class="et">Nota</span></button></div></div>`;
   const box = $('#pagine'), dentro = $('.in', box);
@@ -331,16 +326,16 @@ let giro = 0;
 const condivisi = async () => { const c = await caches.open('saghe-condivisi'), k = await c.keys(), f = []; for (const r of k) { const x = await c.match(r); f.push(new File([await x.blob()], decodeURIComponent(x.headers.get('x-nome') || 'documento.pdf'), {type: 'application/pdf'})); await c.delete(r); } history.replaceState(null, '', '#/'); await mostra(); if (f.length) importa(f); };
 const mostra = async () => {
   const g = ++giro; chiudiLett(); const [h, qs] = location.hash.slice(1).split('?'), [, a, b, c] = h.split('/'), q = new URLSearchParams(qs || '');
-  let t = 'Il Diario delle Saghe', html;
+  let t = 'Il Diario delle Avventure', html;
   if (a === 'condivisi') return condivisi();
-  if (a === 'leggi') { document.title = ((vol(b) || {}).titolo || 'PDF') + ' · Diario delle Saghe'; return leggi(b, c ? Math.max(1, Math.min((vol(b) || {n: 1}).n, parseInt(c) || 1)) : 0, q.get('q')); }
-  if (a === 'saga') { html = pagSaga(b); t = ((saga(b) || {}).titolo || 'Saga') + ' · Diario delle Saghe'; } else if (a === 'saghe') { html = pagSaghe(); t = 'Le saghe · Diario delle Saghe'; } else if (a === 'cerca') html = await pagCerca(q.get('q') || '', q.get('s')); else html = home();
+  if (a === 'leggi') { document.title = ((vol(b) || {}).titolo || 'PDF') + ' · Diario delle Avventure'; return leggi(b, c ? Math.max(1, Math.min((vol(b) || {n: 1}).n, parseInt(c) || 1)) : 0, q.get('q')); }
+  if (a === 'avventura' || a === 'saga') { html = pagSaga(b); t = ((saga(b) || {}).titolo || 'Avventura') + ' · Diario delle Avventure'; } else if (a === 'avventure' || a === 'saghe') { html = pagSaghe(); t = 'Le avventure · Diario delle Avventure'; } else if (a === 'cerca') html = await pagCerca(q.get('q') || '', q.get('s')); else html = home();
   if (g !== giro) return; document.title = t; $('#app').innerHTML = html;
 };
 addEventListener('hashchange', async () => { await mostra(); scrollTo(0, 0); });
 addEventListener('pagehide', () => salvaPos(L)); document.addEventListener('visibilitychange', () => { if (document.hidden) salvaPos(L); });
 $('#app').addEventListener('submit', e => { const f = e.target.closest('[data-cerca]'); if (!f || e.defaultPrevented) return; e.preventDefault(); const q = $('input', f).value.trim(); if (q) location.hash = '#/cerca?q=' + encodeURIComponent(q) + (f.dataset.cerca ? '&s=' + f.dataset.cerca : ''); });
-$('#app').addEventListener('click', e => { const b = e.target.closest('[data-az]'); if (!b) return; const id = b.dataset.id; ({importa: () => $('#scegli').click(), copia: impostazioni, nuovaSaga: () => modSaga(), modSaga: () => modSaga(saga(id)), modVol: () => modVol(vol(id)), nuovaNota: () => modNota(id), modNota: () => { const n = D.note.find(x => x.id === id); modNota(n.sagaId, n); }})[b.dataset.az](); });
+$('#app').addEventListener('click', e => { const b = e.target.closest('[data-az]'); if (!b) return; const id = b.dataset.id; ({importa: () => $('#scegli').click(), copia: impostazioni, ripristina: () => $('#scegliCopia').click(), nuovaSaga: () => modSaga(), modSaga: () => modSaga(saga(id)), modVol: () => modVol(vol(id)), nuovaNota: () => modNota(id), modNota: () => { const n = D.note.find(x => x.id === id); modNota(n.sagaId, n); }})[b.dataset.az](); });
 $('#scegli').onchange = e => { const f = [...e.target.files]; e.target.value = ''; importa(f); };
 $('#scegliCopia').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) ripristina(f); };
 let tr = 0; const conFile = e => e.dataTransfer && [...e.dataTransfer.types].includes('Files');

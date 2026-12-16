@@ -1,8 +1,8 @@
 {
  "id": "./",
- "name": "Il Diario delle Saghe",
- "short_name": "Saghe",
- "description": "Le saghe scritte, in un solo archivio da sfogliare e cercare.",
+ "name": "Il Diario delle Avventure",
+ "short_name": "Avventure",
+ "description": "Le avventure scritte, in un solo archivio da sfogliare e cercare.",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",
