@@ -1,5 +1,6 @@
 /* Il Diario delle Avventure: archivio dei PDF delle saghe. Tutto resta sul dispositivo (IndexedDB). */
-const REV = 5;
+import {estrai, chiave as chiaveNome, VERS} from './schede.js';
+const REV = 6;
 const TIPI = ['Avventura', 'Libro del Master', 'Atlante', 'PNG e mostri', 'Mappe', 'Materiale per i giocatori', 'Altro'];
 const EDIZ = ['3.5', '5', '5.5', 'Altro'];
 const STATI = ['Da iniziare', 'In corso', 'Conclusa'];
@@ -21,6 +22,8 @@ const ic = {
   lista: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3.500 6h.01M3.500 12h.01M3.500 18h.01"/></svg>',
   penna: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.500L16.500 4l3.500 3.500L8.500 19z"/></svg>',
   ind: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>', x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  personaggi: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.600"/><path d="M2.500 20c.4-4 3-6 6.500-6s6.100 2 6.500 6M15.500 4.700a3.600 3.600 0 010 6.600M18 14.600c2 .8 3.300 2.600 3.500 5.400"/></svg>',
+  luoghi: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.500c4.500-5 7-8.600 7-12a7 7 0 10-14 0c0 3.400 2.500 7 7 12z"/><circle cx="12" cy="9.500" r="2.600"/></svg>',
   punti: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.500h.01M12 12h.01M12 18.500h.01" stroke-width="3"/></svg>'
 };
 let tT; const toast = t => { const e = $('.toast'); e.textContent = t; e.classList.add('on'); clearTimeout(tT); tT = setTimeout(() => e.classList.remove('on'), 2800); };
@@ -60,7 +63,7 @@ const testoPagina = tc => {
   tc.items.forEach((it, i) => {
     if (it.str === undefined) return;
     for (let k = 0; k < it.str.length; k++) { const c = it.str[k]; if (/\s/.test(c) && (!s || s.endsWith(' '))) continue; s += /\s/.test(c) ? ' ' : c; m.push([i, k]); }
-    if (it.hasEOL) { if (/[a-zà-ù]-$/.test(s)) { s = s.slice(0, -1); m.pop(); } else if (s && !s.endsWith(' ')) { s += ' '; m.push([i, it.str.length]); } }
+    if (it.hasEOL) { if (/[a-zà-ù][-\u2010\u00ad]$/.test(s)) { s = s.slice(0, -1); m.pop(); } else if (s && !s.endsWith(' ')) { s += ' '; m.push([i, it.str.length]); } }
   });
   return {s, m};
 };
@@ -72,14 +75,19 @@ const indicePdf = async doc => {
 };
 // i PDF preparati per il diario portano scritto dentro a quale saga appartengono: "saga=…; tipo=…; edizione=…; livelli=…; volume=…"
 const etichette = k => Object.fromEntries(String(k || '').split(';').map(x => x.split('=')).filter(x => x.length > 1).map(([a, ...b]) => [a.trim().toLowerCase(), b.join('=').trim()]));
+// personaggi e luoghi: se il PDF porta con sé una scheda pronta (allegato schede.json) uso quella, altrimenti li ricavo dal testo
+const schedePdf = async (doc, grezzo) => {
+  try { const a = Object.values(await doc.getAttachments() || {}).find(x => /schede\.json$/i.test(x.filename)); if (a) { const j = JSON.parse(new TextDecoder().decode(a.content)), f = l => (Array.isArray(l) ? l : []).filter(x => x && x.nome).map(x => ({nome: String(x.nome), ruolo: String(x.ruolo || ''), testo: String(x.testo || ''), dove: String(x.dove || ''), citta: String(x.citta || ''), imp: x.imp === false ? 0 : 1, p: +x.p || 0, comp: []})); if (f(j.personaggi).length + f(j.luoghi).length) return {v: 999, personaggi: f(j.personaggi), luoghi: f(j.luoghi)}; } } catch (e) { console.error(e); }
+  try { return estrai(grezzo); } catch (e) { console.error(e); return {v: VERS, personaggi: [], luoghi: []}; }
+};
 const analizza = async (file, passo) => {
   const buf = await file.arrayBuffer(), doc = await apriPdf(buf);
   try {
-    const {info} = await doc.getMetadata().catch(() => ({info: {}})), et = etichette(info.Keywords), pagine = [], misure = [];
+    const {info} = await doc.getMetadata().catch(() => ({info: {}})), et = etichette(info.Keywords), pagine = [], misure = [], grezzo = [];
     let cop;
     for (let i = 1; i <= doc.numPages; i++) {
       const p = await doc.getPage(i), v = p.getViewport({scale: 1}); misure.push([Math.round(v.width), Math.round(v.height)]);
-      pagine.push(testoPagina(await p.getTextContent()).s);
+      const tc = await p.getTextContent(); grezzo.push(tc); pagine.push(testoPagina(tc).s);
       if (i === 1) { const w = p.getViewport({scale: 640 / v.width}), c = document.createElement('canvas'); c.width = w.width; c.height = w.height; await p.render({canvasContext: c.getContext('2d'), viewport: w}).promise; cop = await new Promise(r => c.toBlob(r, 'image/jpeg', .85)).then(b => b.arrayBuffer()); }
       p.cleanup(); passo(i, doc.numPages);
     }
@@ -89,7 +97,7 @@ const analizza = async (file, passo) => {
     const nota = et.avventura || et.saga || (D.saghe.find(s => chiave(s.titolo) && dove.includes(chiave(s.titolo))) || {}).titolo || '';
     const tipo = TIPI.find(t => chiave(t) === chiave(et.tipo)) || (/atlante/.test(dove) ? 'Atlante' : /mapp[ae]/.test(chiave(titolo)) ? 'Mappe' : /libro del master|guida del master/.test(dove) ? 'Libro del Master' : 'Avventura');
     const edizione = EDIZ.includes(et.edizione) ? et.edizione : /\b3 5\b/.test(dove) ? '3.5' : /\b5 5\b/.test(dove) ? '5.5' : /\b5e\b/.test(dove) ? '5' : '';
-    return {buf, pagine, misure, cop, titolo, saga: nota, tipo, edizione, livelli: et.livelli || '', ordine: parseFloat(et.volume) || 0, indice: await indicePdf(doc), n: doc.numPages};
+    return {buf, schede: await schedePdf(doc, grezzo), pagine, misure, cop, titolo, saga: nota, tipo, edizione, livelli: et.livelli || '', ordine: parseFloat(et.volume) || 0, indice: await indicePdf(doc), n: doc.numPages};
   } finally { doc.destroy(); }
 };
 
@@ -137,7 +145,7 @@ const importa = async files => {
         else if ((!s.edizione && ed) || (!s.livelli && a.livelli)) { s = {...s, edizione: s.edizione || ed, livelli: s.livelli || a.livelli}; metti.push(['saghe', s]); }
         const v = {...(old || {id: nid(), pagina: 1, letto: 0, segnalibri: [], ordine: a.ordine || volDi(s.id).length + 1}), sagaId: s.id, titolo: $('[name=t]', x).value.trim(), tipo: $('[name=k]', x).value, n: a.n, peso: a.buf.byteLength, misure: a.misure, indice: a.indice, cop: a.cop, aggiunto: Date.now()};
         v.pagina = Math.min(v.pagina, a.n); v.segnalibri = v.segnalibri.filter(p => p <= a.n);
-        metti.push(['volumi', v], ['file', {id: v.id, buf: a.buf}], ['testi', {id: v.id, p: a.pagine}]);
+        metti.push(['volumi', v], ['file', {id: v.id, buf: a.buf}], ['testi', {id: v.id, p: a.pagine, s: a.schede}]);
         await scrivi(metti); testiC = null; await carica(); x.dataset.fatto = 1; ult = s.id;
       }
       d.close(); toast(X.length > 1 ? num(X.length, 'PDF aggiunto', 'PDF aggiunti') : 'PDF aggiunto al diario');
@@ -236,7 +244,7 @@ const pagSaga = id => {
   const s = saga(id); if (!s) return nulla('Questa avventura non c\'è più.');
   const V = volDi(id), u = ultimo(V) || V[0], N = D.note.filter(n => n.sagaId === id).sort((a, b) => b.data.localeCompare(a.data) || b.creata - a.creata);
   return `<main class="band"><header class="testa"><div class="top"><a class="btn" href="#/avventure">${ic.ind}Tutte le avventure</a><button data-az="modSaga" data-id="${id}">${ic.penna}Modifica</button></div></header>
-  <section class="tsaga">${coper(s, V[0], edTxt(s))}<div class="inf"><h1>${esc(s.titolo)}</h1><ul class="facts"><li>${esc(s.stato)}</li>${s.livelli ? `<li>Livelli ${esc(s.livelli)}</li>` : ''}<li>${num(V.length, 'PDF', 'PDF')}</li></ul>${s.descr ? `<p class="descr">${esc(s.descr)}</p>` : ''}${u ? `<div><a class="btn pri" href="#/leggi/${u.id}">${u.letto ? 'Continua da pagina ' + u.pagina : 'Comincia a leggere'}</a></div>` : ''}</div></section>
+  <section class="tsaga">${coper(s, V[0], edTxt(s))}<div class="inf"><h1>${esc(s.titolo)}</h1><ul class="facts"><li>${esc(s.stato)}</li>${s.livelli ? `<li>Livelli ${esc(s.livelli)}</li>` : ''}<li>${num(V.length, 'PDF', 'PDF')}</li></ul>${s.descr ? `<p class="descr">${esc(s.descr)}</p>` : ''}${u ? `<div><a class="btn pri" href="#/leggi/${u.id}">${u.letto ? 'Continua da pagina ' + u.pagina : 'Comincia a leggere'}</a></div>` : ''}</div>${V.length || s.sch ? `<nav class="due-sch">${Object.entries(SCH).map(([k, t]) => `<a href="#/avventura/${id}/${k}">${ic[k]}<span><b>${t.tit}</b><small data-n="${k}">…</small></span></a>`).join('')}</nav>` : ''}</section>
   ${V.length ? `<h2 class="sez">Cerca in questa avventura</h2>${formCerca('', 'Cerca in ' + esc(s.titolo)).replace('data-cerca', `data-cerca="${id}"`)}` : ''}
   <h2 class="sez">I libri</h2>${V.length ? `<div class="voll">${V.map(v => `<article class="vol"><a href="#/leggi/${v.id}" tabindex="-1" aria-hidden="true"><img class="mini" alt="" src="${url('v' + v.id, v.cop)}"></a><div><h3><a href="#/leggi/${v.id}">${esc(v.titolo)}</a></h3><p class="soft">${esc(v.tipo)} · ${num(v.n, 'pagina', 'pagine')}${v.segnalibri.length ? ' · ' + num(v.segnalibri.length, 'segnalibro', 'segnalibri') : ''}</p>${v.letto ? `<div class="barra" role="img" aria-label="Sei a pagina ${v.pagina} di ${v.n}"><i style="width:${perc(v)}%"></i></div>` : ''}</div><button class="quad" data-az="modVol" data-id="${v.id}" aria-label="Modifica ${esc(v.titolo)}">${ic.punti}</button></article>`).join('')}</div><div class="row" style="margin-top:14px"><button class="oro" data-az="importa">${ic.piu}Aggiungi PDF</button></div>` : `<div class="vuoto"><p>Questa avventura non ha ancora PDF.</p><button class="pri" data-az="importa">${ic.piu}Aggiungi PDF</button></div>`}
   <h2 class="sez">Note del Master</h2>${N.length ? `<div class="voci">${N.map(n => `<article class="voce"><p class="soft">${esc(dataIt(n.data))}</p><h3>${esc(n.titolo)}</h3><p class="t">${esc(n.testo)}</p><div class="row">${n.pag && vol(n.volId) ? `<a class="btn oro" href="#/leggi/${n.volId}/${Math.min(n.pag, vol(n.volId).n)}">Vai a pagina ${n.pag}</a>` : ''}<button data-az="modNota" data-id="${n.id}">${ic.penna}Modifica</button></div></article>`).join('')}</div><div class="row" style="margin-top:14px"><button class="oro" data-az="nuovaNota" data-id="${id}">${ic.piu}Nuova nota</button></div>` : `<div class="vuoto"><p>Cosa è successo al tavolo, cosa ricordare per la prossima volta.</p><button class="oro" data-az="nuovaNota" data-id="${id}">${ic.piu}Scrivi la prima nota</button></div>`}</main>`;
@@ -254,6 +262,48 @@ const pagCerca = async (q, sid) => {
   ${N.length ? `<h2 class="sez">Nelle note</h2>${N.map(n => `<a class="ris" href="#/avventura/${n.sagaId}"><b>${esc(n.titolo)}</b><br>${esc(n.testo.slice(0, 140))}</a>`).join('')}` : ''}
   ${G.map(g => `<h2 class="sez">${esc(g.v.titolo)}</h2>${s ? '' : `<p class="soft" style="margin:-8px 0 10px">${esc(saga(g.v.sagaId).titolo)}</p>`}${g.r.slice(0, 40).map(x => `<a class="ris" href="#/leggi/${g.v.id}/${x.p}?q=${encodeURIComponent(q)}"><b>Pagina ${x.p}</b>${x.n > 1 ? ` <span class="soft">· ${x.n} volte</span>` : ''}<br>${x.h}</a>`).join('')}${g.r.length > 40 ? `<p class="soft">Altre ${g.r.length - 40} pagine: aprilo e cerca lì dentro per vederle tutte.</p>` : ''}`).join('')}</main>`;
 };
+
+/* ---------- personaggi e luoghi ---------- */
+const SCH = {personaggi: {tit: 'Personaggi importanti', uno: 'personaggio', piu: 'personaggi', altri: 'Altri personaggi', dove: 'Dove si incontra', nuovo: 'Nuovo personaggio'}, luoghi: {tit: 'Luoghi di interesse', uno: 'luogo', piu: 'luoghi', altri: 'Luoghi da visitare', dove: 'Dove si trova', nuovo: 'Nuovo luogo'}};
+const inCorso = new Map(), aperti = new Set();
+// i PDF aggiunti prima di questa funzione vengono letti una volta sola, la prima volta che servono
+const leggiSchede = (v, passo) => { if (!inCorso.has(v.id)) inCorso.set(v.id, (async () => {
+  const t = await uno('testi', v.id); if (t && t.s && t.s.v >= VERS) return t.s;
+  const doc = await apriPdf((await uno('file', v.id)).buf); try { const g = []; for (let i = 1; i <= doc.numPages; i++) { const p = await doc.getPage(i); g.push(await p.getTextContent()); p.cleanup(); passo(i, doc.numPages); } const s = await schedePdf(doc, g); if (vol(v.id)) await scrivi([['testi', {...t, s}]]); return s; } finally { doc.destroy(); }
+})().finally(() => inCorso.delete(v.id))); return inCorso.get(v.id); };
+const schede = async (sid, tipo, passo = () => {}) => {
+  const M = new Map(), s = saga(sid), ed = (s.sch || {})[tipo] || {};
+  for (const v of volDi(sid)) for (const x of (await leggiSchede(v, passo))[tipo]) { const k = chiaveNome(x.nome) + (x.imp ? '' : '|' + chiave(x.citta)), c = x.comp.filter(c => /livell|atto |parte |capitolo|scena/i.test(c.t)), comp = (c.length ? c : x.comp).map(c => ({...c, v: v.id})), g = M.get(k); if (g) { g.comp.push(...comp); if (!g.testo) g.testo = x.testo; if (!g.ruolo) g.ruolo = x.ruolo; } else M.set(k, {...x, k, v: v.id, comp}); }
+  for (const [k, m] of Object.entries(ed)) if (m.via) M.delete(k); else M.set(k, {k, comp: [], ...M.get(k), ...m});
+  return [...M.values()];
+};
+const cambiaScheda = async (sid, tipo, k, m) => { const s = saga(sid), sch = s.sch || {}; await scrivi([['saghe', {...s, sch: {...sch, [tipo]: {...sch[tipo], [k]: m}}}]]); await carica(); };
+const modScheda = async (sid, tipo, k) => {
+  const T = SCH[tipo], x = k && (await schede(sid, tipo)).find(y => y.k === k) || {nome: '', ruolo: '', dove: '', testo: '', imp: 1};
+  const d = finestra(`<form method="dialog"><h2>${k ? 'Modifica la scheda' : T.nuovo}</h2><label for="xn">Nome</label><input id="xn" required value="${esc(x.nome)}"><label for="xr">${tipo === 'luoghi' ? 'Che cos\'è' : 'Ruolo'}</label><input id="xr" value="${esc(x.ruolo)}"><label for="xd">${T.dove}</label><input id="xd" value="${esc(x.dove)}"><label for="xt">Descrizione</label><textarea id="xt">${esc(x.testo)}</textarea>
+   <label class="chk"><input type="checkbox" id="xi"${x.imp ? ' checked' : ''}><span>Mostralo fra i più importanti</span></label><div class="row fine"><button class="pri">Salva</button><button type="button" data-chiudi>Annulla</button>${k ? '<button type="button" class="del" data-elim>Togli dall\'elenco</button>' : ''}</div></form>`);
+  $('form', d).onsubmit = async e => { e.preventDefault(); const nome = $('#xn', d).value.trim(); if (!nome) return; await cambiaScheda(sid, tipo, k || 'mio|' + nid(), {nome, ruolo: $('#xr', d).value.trim(), dove: $('#xd', d).value.trim(), testo: $('#xt', d).value.trim(), imp: $('#xi', d).checked ? 1 : 0}); d.close(); toast('Scheda salvata'); mostra(); };
+  if (k) $('[data-elim]', d).onclick = async () => { if (!await conferma('Togliere «' + x.nome + '»?', 'La scheda sparisce dall\'elenco. Il PDF non cambia.', 'Togli la scheda')) return; await cambiaScheda(sid, tipo, k, {via: 1}); d.close(); mostra(); };
+};
+const testoSch = t => esc(t).replace(/(^|\s)((?:Vuole|Segreto|Arco|Come interpretar\w*|Cosa mostra|Cosa nasconde|Abitanti|Classe e livello):)/g, '$1<br><b>$2</b>').replace(/^\s*<br>/, '');
+const cardSch = (x, tipo, sid) => { const pd = (x.comp[0] || {}), dove = x.dove || (pd.t ? pd.t + (pd.s ? ', ' + pd.s : '') : ''), C = x.comp.slice(0, 12);
+  return `<details class="sch" data-k="${esc(x.k)}"${aperti.has(x.k) ? ' open' : ''} data-cerca-in="${esc(piatto([x.nome, x.ruolo, x.dove, x.citta, x.testo].join(' ')))}"><summary><h3>${esc(x.nome)}</h3>${x.ruolo ? `<p class="ru">${esc(x.ruolo[0].toUpperCase() + x.ruolo.slice(1))}</p>` : ''}${dove ? `<p class="do">${ic.luoghi}<span>${esc(dove)}</span></p>` : ''}</summary><div class="den">${x.testo ? `<p>${testoSch(x.testo)}</p>` : ''}
+   ${C.length ? `<p class="soft">${tipo === 'luoghi' ? 'Se ne parla in' : 'Si incontra o se ne parla in'}</p><ul class="comp">${C.map(c => `<li><a href="#/leggi/${c.v}/${c.p}"><span>${esc(c.t)}${c.s ? `<small>${esc(c.s)}</small>` : ''}</span><i>p. ${c.p}</i></a></li>`).join('')}</ul>${x.comp.length > 12 ? `<p class="soft">e in altri ${x.comp.length - 12} capitoli</p>` : ''}` : ''}
+   <div class="row">${x.p && vol(x.v) ? `<a class="btn oro" href="#/leggi/${x.v}/${Math.min(x.p, vol(x.v).n)}">Apri a pagina ${x.p}</a>` : ''}<button data-az="modScheda" data-id="${sid}" data-tipo="${tipo}" data-k="${esc(x.k)}">${ic.penna}Modifica</button></div></div></details>`; };
+const pagSchede = async (sid, tipo) => {
+  const s = saga(sid), T = SCH[tipo]; if (!s) return nulla('Questa avventura non c\'è più.');
+  const testa = `<header class="testa"><div class="top"><a class="btn" href="#/avventura/${sid}">${ic.ind}${esc(s.titolo)}</a><button class="oro" data-az="nuovaScheda" data-id="${sid}" data-tipo="${tipo}">${ic.piu}${T.nuovo}</button></div></header><h1>${T.tit}</h1>`;
+  const g = giro; let mostrato = 0, X;
+  try { X = await schede(sid, tipo, (i, n) => { if (g !== giro) return; if (!mostrato++) $('#app').innerHTML = `<main class="band">${testa}<div class="vuoto"><p data-pr></p><div class="barra" style="margin-top:14px"><i></i></div></div></main>`; const p = $('[data-pr]'); if (p) { p.textContent = `Leggo il PDF: pagina ${i} di ${n}. Succede solo la prima volta.`; $('.vuoto .barra i').style.width = i / n * 100 + '%'; } }); }
+  catch (e) { console.error(e); return `<main class="band">${testa}<div class="vuoto"><p>Non riesco a leggere uno dei PDF di questa avventura. Prova ad aggiungerlo di nuovo.</p></div></main>`; }
+  const I = X.filter(x => x.imp), G = new Map(); for (const x of X.filter(x => !x.imp)) { const c = x.citta || ''; G.set(c, [...(G.get(c) || []), x]); }
+  const gr = [...G].sort((a, b) => !a[0] - !b[0]);
+  return `<main class="band">${testa}${X.length ? `<p class="soft" style="margin:6px 0 16px">Ricavati in automatico dal PDF: se qualcosa non torna, apri la scheda e modificala.</p><input type="search" data-filtra aria-label="Filtra per nome, ruolo o luogo" placeholder="Filtra per nome, ruolo o luogo…"><p class="soft" data-vuoto hidden style="margin-top:16px">Nessuna scheda con questa parola.</p>
+   ${I.length ? `<section class="gsch"><h2 class="sez">${tipo === 'luoghi' ? 'Città e luoghi principali' : 'I protagonisti della storia'}</h2><div class="gri">${I.map(x => cardSch(x, tipo, sid)).join('')}</div></section>` : ''}
+   ${gr.length ? `<section class="gsch"><h2 class="sez">${T.altri}</h2>${gr.map(([c, l]) => `<details class="grup" data-k="g|${esc(c)}"${aperti.has('g|' + c) || gr.length === 1 ? ' open' : ''}><summary><h3>${esc(c || 'Nel resto dell\'avventura')}</h3><span>${num(l.length, T.uno, T.piu)}</span></summary><div class="gri">${l.map(x => cardSch(x, tipo, sid)).join('')}</div></details>`).join('')}</section>` : ''}`
+    : `<div class="vuoto" style="margin-top:18px"><p>In questi PDF non ho riconosciuto ${T.piu}. Di solito li trovo quando il testo li presenta con una scheda, un titolo o una tabella. Puoi aggiungerli a mano.</p><button class="oro" data-az="nuovaScheda" data-id="${sid}" data-tipo="${tipo}">${ic.piu}${T.nuovo}</button></div>`}</main>`;
+};
+const contaSchede = async sid => { for (const k of Object.keys(SCH)) { const e = () => $(`.due-sch [data-n="${k}"]`); if (!e()) return; try { const n = (await schede(sid, k, (i, t) => { $$('.due-sch small').forEach(x => x.textContent = `Leggo il PDF: ${Math.round(i / t * 100)}%`); })).length; if (e() && location.hash.includes(sid)) e().textContent = n ? num(n, 'scheda', 'schede') : 'Nessuna scheda'; } catch (x) { console.error(x); if (e()) e().textContent = 'Apri per vederli'; } } };
 
 /* ---------- lettore ---------- */
 let L = null; const mis = document.createElement('canvas').getContext('2d');
@@ -329,13 +379,15 @@ const mostra = async () => {
   let t = 'Il Diario delle Avventure', html;
   if (a === 'condivisi') return condivisi();
   if (a === 'leggi') { document.title = ((vol(b) || {}).titolo || 'PDF') + ' · Diario delle Avventure'; return leggi(b, c ? Math.max(1, Math.min((vol(b) || {n: 1}).n, parseInt(c) || 1)) : 0, q.get('q')); }
-  if (a === 'avventura' || a === 'saga') { html = pagSaga(b); t = ((saga(b) || {}).titolo || 'Avventura') + ' · Diario delle Avventure'; } else if (a === 'avventure' || a === 'saghe') { html = pagSaghe(); t = 'Le avventure · Diario delle Avventure'; } else if (a === 'cerca') html = await pagCerca(q.get('q') || '', q.get('s')); else html = home();
-  if (g !== giro) return; document.title = t; $('#app').innerHTML = html;
+  if (a === 'avventura' || a === 'saga') { if (SCH[c]) { html = await pagSchede(b, c); t = SCH[c].tit + ' · ' + ((saga(b) || {}).titolo || ''); } else { html = pagSaga(b); t = ((saga(b) || {}).titolo || 'Avventura') + ' · Diario delle Avventure'; } } else if (a === 'avventure' || a === 'saghe') { html = pagSaghe(); t = 'Le avventure · Diario delle Avventure'; } else if (a === 'cerca') html = await pagCerca(q.get('q') || '', q.get('s')); else html = home();
+  if (g !== giro) return; document.title = t; $('#app').innerHTML = html; if ((a === 'avventura' || a === 'saga') && !c) contaSchede(b);
 };
 addEventListener('hashchange', async () => { await mostra(); scrollTo(0, 0); });
 addEventListener('pagehide', () => salvaPos(L)); document.addEventListener('visibilitychange', () => { if (document.hidden) salvaPos(L); });
 $('#app').addEventListener('submit', e => { const f = e.target.closest('[data-cerca]'); if (!f || e.defaultPrevented) return; e.preventDefault(); const q = $('input', f).value.trim(); if (q) location.hash = '#/cerca?q=' + encodeURIComponent(q) + (f.dataset.cerca ? '&s=' + f.dataset.cerca : ''); });
-$('#app').addEventListener('click', e => { const b = e.target.closest('[data-az]'); if (!b) return; const id = b.dataset.id; ({importa: () => $('#scegli').click(), copia: impostazioni, ripristina: () => $('#scegliCopia').click(), nuovaSaga: () => modSaga(), modSaga: () => modSaga(saga(id)), modVol: () => modVol(vol(id)), nuovaNota: () => modNota(id), modNota: () => { const n = D.note.find(x => x.id === id); modNota(n.sagaId, n); }})[b.dataset.az](); });
+$('#app').addEventListener('click', e => { const b = e.target.closest('[data-az]'); if (!b) return; const id = b.dataset.id; ({importa: () => $('#scegli').click(), copia: impostazioni, ripristina: () => $('#scegliCopia').click(), nuovaSaga: () => modSaga(), modSaga: () => modSaga(saga(id)), modVol: () => modVol(vol(id)), nuovaNota: () => modNota(id), modScheda: () => modScheda(id, b.dataset.tipo, b.dataset.k), nuovaScheda: () => modScheda(id, b.dataset.tipo), modNota: () => { const n = D.note.find(x => x.id === id); modNota(n.sagaId, n); }})[b.dataset.az](); });
+$('#app').addEventListener('toggle', e => { const k = e.target.dataset && e.target.dataset.k; if (k && !e.target.dataset.auto) aperti[e.target.open ? 'add' : 'delete'](k); }, true);
+$('#app').addEventListener('input', e => { if (!e.target.matches('[data-filtra]')) return; const q = piatto(e.target.value.trim()), F = $$('.sch'); let n = 0; F.forEach(x => { const si = !q || x.dataset.cercaIn.includes(q); x.hidden = !si; n += si; }); $$('.grup').forEach(x => { x.hidden = !$('.sch:not([hidden])', x); x.dataset.auto = 1; x.open = q ? true : aperti.has(x.dataset.k) || $$('.grup').length === 1; setTimeout(() => delete x.dataset.auto, 60); }); $$('.gsch').forEach(x => x.hidden = !$('.sch:not([hidden])', x)); $('[data-vuoto]').hidden = n > 0; });
 $('#scegli').onchange = e => { const f = [...e.target.files]; e.target.value = ''; importa(f); };
 $('#scegliCopia').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) ripristina(f); };
 let tr = 0; const conFile = e => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
