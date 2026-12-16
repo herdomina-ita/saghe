@@ -1,7 +1,8 @@
 /* Ricava dal PDF i personaggi e i luoghi, leggendo com'è impaginato: caratteri, titoli, tabelle.
    Riconosce: «Nome — ruolo.», le schede sotto i capitoli dei PNG, le tabelle «Luogo / Chi c'è», gli elenchi «Nome: …» sotto le città. */
+import {ricava} from './tavolo.js';
 import {racconta} from './racconto.js';
-export const VERS = 3;
+export const VERS = 5;
 const pl = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[’`]/g, "'").toLowerCase();
 const pul = s => s.replace(/\\~/g, '~').replace(/\s+/g, ' ').replace(/\s+([,.;:!?»)])/g, '$1').replace(/([«(])\s+/g, '$1').trim();
 const TIT = new Set('maestro mastro padre madre sorella fratello fra re regina principe principessa duca duchessa conte contessa barone baronessa lord lady ser sir dama capitano capitana comandante sergente generale gran vecchio vecchia vedova dottor dottore il lo la i gli le l un una don donna zio zia nonno nonna signore signora nonna archivista campanaro king queen prince princess duke duchess count countess baron sir captain father mother sister brother master mister madam madame mr mrs doctor burgomaster the old'.split(' '));
@@ -13,9 +14,13 @@ export const chiave = n => { const t = pl(n).replace(/\(.*?\)/g, ' ').split(/[^a
 const blocchi = pagine => {
   const R = [], peso = {}, alt = {};
   pagine.forEach((tc, i) => { for (const it of tc.items) { if (!it.str || !it.str.trim()) continue; const h = it.height || Math.abs(it.transform[3]) || 10, r = {t: it.str, f: it.fontName, h, x: it.transform[4], y: it.transform[5], w: it.width, p: i + 1}; R.push(r); const n = it.str.length; peso[r.f] = (peso[r.f] || 0) + n; const k = Math.round(h * 2) / 2; alt[k] = (alt[k] || 0) + n; } });
+  // filigrane degli scanner, testate e piè di pagina: la stessa riga, sul bordo, in tante pagine
+  { const ys = R.map(r => r.y).sort((a, b) => a - b), lo = ys[Math.floor(ys.length * .002)] || 0, hi = ys[Math.floor(ys.length * .998)] || 1, bordo = r => r.y < lo + (hi - lo) * .07 || r.y > hi - (hi - lo) * .07, k = r => pl(r.t).replace(/[^a-z]/g, ''), Q = new Map(); for (const r of R) if (bordo(r)) { const q = k(r); if (q.length > 3) { if (!Q.has(q)) Q.set(q, new Set()); Q.get(q).add(r.p); } }
+    const righeT = new Set(R.filter(r => r.t.length < 40 && (NPERS.test(pl(r.t)) || NLUO.test(pl(r.t)) || /^(nome|missione)$/.test(pl(r.t)))).map(r => r.p + '|' + Math.round(r.y))), tabella = r => { for (let d = -9; d <= 9; d++) if (righeT.has(r.p + '|' + (Math.round(r.y) + d))) return true; return false; };
+    const SC = /(scansionat|scannerizzat|scanned)\w*(\s+(con|by|with|da)(\s+\S+)?)?|cam\s?scanner\w*/i; for (let i = R.length - 1; i >= 0; i--) { const r = R[i]; if (SC.test(r.t)) { r.t = r.t.replace(SC, ''); if (!/[a-zà-ù]{3}/i.test(r.t)) { R.splice(i, 1); continue; } } if (bordo(r) && !tabella(r) && (Q.get(k(r)) || new Set()).size >= Math.max(3, pagine.length * .04)) R.splice(i, 1); } }
   const top = o => Object.entries(o).sort((a, b) => b[1] - a[1])[0];
   if (!R.length) return {B: [], corpo: 10};
-  const tot = Object.values(alt).reduce((a, b) => a + b, 0), corpo = Math.max(...Object.keys(alt).filter(k => alt[k] > tot * .06).map(Number)); // il più grande fra i caratteri usati per il testo
+  const tot = Object.values(alt).reduce((a, b) => a + b, 0), corpo = Math.max(...Object.keys(alt).filter(k => alt[k] > Math.max(tot * .06, top(alt)[1] * .2)).map(Number)); // il più grande fra i caratteri usati per il testo
   // righe: pezzi sulla stessa linea; uno stacco largo separa due celle
   const L = [];
   for (const [i, r] of R.entries()) { const l = L[L.length - 1], g = l ? r.x - l.x1 : 0, nx = R[i + 1]; if (l && l.p === r.p && Math.abs(l.y - r.y) < l.h * .4 && r.x >= l.x1 - 2 && (g < l.h * .95 || g < l.h * 2.2 && !/\s/.test(r.t.trim()) && [l.g, nx && nx.p === r.p && Math.abs(nx.y - r.y) < 1 ? nx.x - r.x - r.w : 0].some(k => k && Math.abs(k - g) < .4)) && /* parole allargate dalla giustificazione: stacchi tutti uguali */ Math.abs(r.h - l.h) < l.h * .35) { if (r.x - l.x1 > l.h * .12) r.sp = 1; l.r.push(r); l.x1 = r.x + r.w; if (g > 1) l.g = g; } else L.push({p: r.p, x: r.x, x1: r.x + r.w, y: r.y, h: r.h, r: [r]}); }
@@ -54,7 +59,21 @@ const nomeOk = n => n.length > 2 && n.length < 60 && /^["«'’]?[A-ZÀ-Ù]/.tes
 const frasi = (t, n) => { t = pul(t); if (t.length <= n) return t; const c = t.slice(0, n), i = Math.max(c.lastIndexOf('. '), c.lastIndexOf('» '), c.lastIndexOf('.» ')); return i > n * .4 ? c.slice(0, i + 1) : c.slice(0, c.lastIndexOf(' ')) + '…'; };
 
 export const estrai = (pagine, opz = {}) => {
-  const {B, corpo} = blocchi(pagine), P = [], U = [];
+  const {B, corpo} = blocchi(pagine); maiuscole(B); const n = nomi(B, corpo, opz); let t = {missioni: [], oggetti: [], tesori: []};
+  try { t = ricava(B, corpo, titoli(B, corpo), n.luoghi, n.personaggi); } catch (e) { console.error(e); }
+  return {...n, ...t};
+};
+// titoli tutti in maiuscolo: li riscrivo normali; un nome vale solo se lo stesso nome compare anche nelle frasi
+const maiuscole = B => {
+  const su = {}, giu = {}; const tuttoMai = t => { const l = t.replace(/[^A-Za-zÀ-ù]/g, ''); return l.length > 4 && l.replace(/[^A-ZÀ-Ù]/g, '').length > l.length * .85; };
+  for (const b of B) { b.mai = tuttoMai(b.t); if (b.mai) continue; for (const m of b.t.matchAll(/(^|[^A-Za-zÀ-ù])([A-Za-zÀ-ù]{3,})/g)) { const w = m[2], k = pl(w); if (/^[a-zà-ù]/.test(w)) giu[k] = (giu[k] || 0) + 1; else if (/^[A-ZÀ-Ù][a-zà-ù]/.test(w) && /[a-zà-ù,;)]\s?['’]?$/.test(b.t.slice(Math.max(0, m.index - 2), m.index + m[1].length).replace(/\s+$/, ' ').trimEnd())) su[k] = (su[k] || 0) + 1; } }
+  const proprio = w => { const k = pl(w).replace(/[^a-z]/g, ''); return (su[k] || 0) > (giu[k] || 0) * 1.5; };
+  for (const b of B) if (b.mai && b.t.length < 160) { const basso = b.t.toLowerCase(); let t = basso.replace(/[a-zà-ù]{3,}/g, w => proprio(w) ? w[0].toUpperCase() + w.slice(1) : w).replace(/(^[^a-zà-ùA-ZÀ-Ù]*|[:.]\s+)([a-zà-ù])/g, (x, a, c) => a + c.toUpperCase()).replace(/\b(i{2,3}|iv|vi{1,3}|ix|xi{0,3}|png|dm|pg)\b/gi, w => w.toUpperCase());
+    const sig = pl(b.t).split(/[^a-z]+/).filter(w => w.length > 2 && !LEGA.has(w) && !TIT.has(w)); b.vero = sig.length > 0 && sig.length < 5 && proprio(sig[0]) && !/^[a-z]?\d/i.test(b.t); b.t = t; if (b.vero) b.nome = basso.replace(/[a-zà-ù]+/g, w => LEGA.has(w) ? w : w[0].toUpperCase() + w.slice(1)); b.run = [{f: b.run[0].f, t}]; b.L.forEach(l => l.t = l.t); }
+};
+const titoli = (B, corpo) => new Set(B.filter(b => b.h > corpo * 1.1 && b.t.length < 100 && b.L.length < 4 && /[a-zà-ù]{3}/i.test(b.t)));
+const nomi = (B, corpo, opz) => {
+  const P = [], U = [];
   // titoli
   const tit = B.filter(b => b.h > corpo * 1.1 && b.t.length < 100 && b.L.length < 4 && /[a-zà-ù]{3}/i.test(b.t)), cont = {}; tit.forEach(b => { const k = Math.round(b.h); cont[k] = (cont[k] || 0) + 1; });
   const sez = Object.entries(cont).sort((a, b) => b[1] - a[1])[0]; const hs = sez ? +sez[0] : 99; const T = new Set(tit);
@@ -77,8 +96,8 @@ export const estrai = (pagine, opz = {}) => {
     M.push({t: b.t, k: pl(b.t), p: b.p, cap, par, tit: T.has(b)});
     if (T.has(b)) { chiudi(); if (b.h > hs * 1.12) { cap = {t: b.t, p: b.p}; par = {t: '', p: b.p}; luogo = null; } else { par = {t: b.t, p: b.p}; luogo = null;
         const cp = pl(cap.t);
-        if (CPERS.test(cp) && !CPERS.test(pl(b.t))) schede.push({b, i, cap}); 
-        else if (CLUO.test(cp) && !/^(come|quartieri|villaggi e|luoghi|citta e)/.test(pl(b.t)) && !/^(locande|templi|gilde|potere|come|voci|missioni|prezzi|chi )/.test(pl(b.t))) { const [n, s] = b.t.split(/,\s+/), d = []; for (let j = i + 1; j < B.length && !T.has(B[j]) && d.length < 3; j++) if (B[j].h > corpo * .85) d.push(B[j].t); const ab = d[0] && d[0].length < 160 ? d.shift() : ''; agL(n, [s, ab].filter(Boolean).join('. '), d.filter(x => !/^da leggere/i.test(x)).join(' '), {p: b.p, capo: 1}); luogo = n; } }
+        if (CPERS.test(cp) && !CPERS.test(pl(b.t)) && (!b.mai || b.vero)) schede.push({b, i, cap}); 
+        else if (CLUO.test(cp) && (!b.mai || b.vero) && !/^(come|quartieri|villaggi e|luoghi|citta e)/.test(pl(b.t)) && !/^(locande|templi|gilde|potere|come|voci|missioni|prezzi|chi )/.test(pl(b.t))) { const [n, s] = (b.nome || b.t).split(/,\s+/), d = []; for (let j = i + 1; j < B.length && !T.has(B[j]) && d.length < 3; j++) if (B[j].h > corpo * .85) d.push(B[j].t); const ab = d[0] && d[0].length < 160 ? d.shift() : ''; agL(n, [s, ab].filter(Boolean).join('. '), d.filter(x => !/^da leggere/i.test(x)).join(' '), {p: b.p, capo: 1}); luogo = n; } }
       return; }
     // tabelle: la riga di intestazione dice che cosa contengono
     const k = pl(b.t);
@@ -97,14 +116,15 @@ export const estrai = (pagine, opz = {}) => {
   });
   chiudi();
   // schede dei PNG: il titolo è il nome, sotto ci sono ruolo e testo
-  for (const {b, i, cap} of schede) { const d = []; for (let j = i + 1; j < B.length && !T.has(B[j]) && d.length < 4; j++) if (B[j].h > corpo * .8) d.push(B[j].t); const u = d[0] && d[0].length < 170 ? d.shift() : ''; agP(b.t, u, d.filter(x => /[a-zà-ù]{3,} [a-zà-ù]{2,} /.test(x) && !/\bDV \d|\bCA \d|^(iniziativa|attacco|ts |abilità|talenti|equipaggiamento|incantesimi|capacità|qualità speciali|attacchi)/i.test(x)).slice(0, 2).join(' '), {p: b.p, imp: GENER.test(pl(b.t)) ? 0 : 1, min: GENER.test(pl(b.t)) ? 1 : 0, sch: 1}); }
+  for (const {b, i, cap} of schede) { const d = []; for (let j = i + 1; j < B.length && !T.has(B[j]) && d.length < 4; j++) if (B[j].h > corpo * .8) d.push(B[j].t); const u = d[0] && d[0].length < 170 ? d.shift() : ''; agP(b.nome || b.t, u, d.filter(x => /[a-zà-ù]{3,} [a-zà-ù]{2,} /.test(x) && !/\bDV \d|\bCA \d|^(iniziativa|attacco|ts |abilità|talenti|equipaggiamento|incantesimi|capacità|qualità speciali|attacchi)/i.test(x)).slice(0, 2).join(' '), {p: b.p, imp: GENER.test(pl(b.t)) ? 0 : 1, min: GENER.test(pl(b.t)) ? 1 : 0, sch: 1}); }
   // pochi nomi dalle schede: il PDF è scritto in un altro modo, li cerco nelle frasi
   const est = unisci(P, U, M), fp = est.personaggi.length < 6, fl = est.luoghi.length < 5; if (!fp && !fl && !opz.tutto) return est;
   const R = racconta(B, corpo, T, chiave), capi = (l, q) => { const s = l.map(x => x.forza).sort((a, b) => b - a), m = Math.max(q, s[Math.min(19, s.length - 1)] || 0); return l.length <= 12 ? () => 1 : x => x.forza >= m; };
   const ip = capi(R.P, 4), il = capi(R.U, 5); if (opz.tutto) { P.length = U.length = 0; }
   if (fp || opz.tutto) for (const x of R.P) P.push({...x, testo: frasi(x.testo, 700), imp: ip(x) ? 1 : 0, citta: x.dove, libero: 1});
   if (fl || opz.tutto) for (const x of R.U) U.push({...x, testo: frasi(x.testo, 700), capo: il(x) ? 1 : 0, citta: ''});
-  return unisci(P, U, M.some(m => m.cap.t) && !opz.tutto && T.size > 2 ? M : R.M);
+  const capi2 = l => new Set(l.map(m => m.cap.t).filter(Boolean)).size, pk = new Set(P.filter(p => p.imp).map(p => chiave(p.nome))); for (let i = U.length - 1; i >= 0; i--) if (pk.has(chiave(U[i].nome))) U.splice(i, 1);
+  return unisci(P, U, !opz.tutto && T.size > 2 && capi2(M) >= Math.max(2, capi2(R.M) * .25) ? M : R.M);
 };
 
 // stessa persona con titoli diversi («Padre Aldo», «Padre Aldo Campanella») = una scheda sola

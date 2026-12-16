@@ -153,3 +153,16 @@ dialog:focus{outline:none}
 .scan{margin-top:10px;padding:10px 12px;border-radius:10px;background:rgba(240,138,75,.1);border:1px solid rgba(240,138,75,.35)}.scan button{margin-top:8px}
 #lav{position:fixed;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:4;width:min(560px,calc(100vw - 24px));display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:14px;background:#2a2016;border:1px solid rgba(226,184,96,.55);box-shadow:0 12px 30px rgba(0,0,0,.6)}#lav>div{flex:1}#lav p{margin-bottom:6px;line-height:1.25;overflow-wrap:anywhere}
 .trad{margin:10px 0 14px;display:flex;flex-direction:column;gap:10px;user-select:text;overflow-wrap:anywhere}#cass .tabs{flex-wrap:wrap}#cass .tabs button{font-size:15px}
+/* al tavolo */
+.due-sch .tav{border-color:rgba(240,138,75,.6);background:linear-gradient(180deg,#3a2213,#20140c)}
+.schedine{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 14px}
+.conta{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:-4px 0 14px}.conta p{font-weight:700;color:var(--ottone)}
+.sch summary:has(.spunta){padding-left:64px}
+.spunta{position:absolute;left:10px;top:6px;width:44px;height:44px;min-height:44px;padding:0;border:0;background:none}
+.spunta svg{width:28px;height:28px;padding:4px;border:2px solid var(--ottone);border-radius:50%;color:transparent;stroke-width:3}
+.spunta[aria-checked=true] svg{background:var(--ottone);color:#1b130d}
+.sch[data-fatto]{opacity:.62}.sch[data-fatto] h3{text-decoration:line-through;text-decoration-thickness:1px}
+.solo .sch[data-fatto]{display:none}.solo .grup:not(:has(.sch:not([data-fatto]))){display:none}
+.nome{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 16px;border:1px solid var(--filo);border-radius:14px;background:#1c1612}.nome h3{font-size:22px}.nome button{flex:none}
+.idea{border:1px solid var(--filo);border-left:3px solid var(--brace);border-radius:12px;background:#1c1612;padding:14px 16px;margin-bottom:10px}.idea .row{margin-top:10px}#sa{min-height:110px}
+.tes{color:var(--soft);margin-top:4px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.sch[open] .tes{display:none}
