@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Il Diario delle Saghe</title>
+<meta name="description" content="Tutte le saghe scritte, in un solo archivio da sfogliare e cercare.">
+<meta name="theme-color" content="#120e0b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="boot" role="status"><canvas class="d20c" aria-hidden="true"></canvas><p>Apro il diario…</p></div>
+<div id="app"></div>
+<div class="toast" role="status" aria-live="polite"></div>
+<input type="file" id="scegli" accept="application/pdf,.pdf" multiple hidden>
+<input type="file" id="scegliCopia" hidden>
+<script src="d20.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
