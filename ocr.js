@@ -31,14 +31,16 @@ export const riconosci = async ({id, doc, lingua, gia, salta, pagina, avanti}) =
   const sveglio = async () => { try { if (navigator.wakeLock && !document.hidden) blocco = await navigator.wakeLock.request('screen'); } catch (_) {} }; document.addEventListener('visibilitychange', sveglio); sveglio();
   try {
     avanti(lav.i, n); const T = await import('./ocr/tesseract.js'), crea = (T.default || T).createWorker || T.createWorker;
-    const quanti = Math.max(1, Math.min(matchMedia('(pointer:coarse)').matches ? 2 : 4, (navigator.hardwareConcurrency || 2) - 1, da.length));
+    // quante pagine insieme: una per processore meno uno, finché c'è memoria
+    const quanti = Math.max(1, Math.min(matchMedia('(pointer:coarse)').matches ? 2 : (navigator.deviceMemory || 4) >= 8 ? 8 : 4, (navigator.hardwareConcurrency || 2) - 1, da.length));
     const nuovo = async (li = lingua) => { const w = await crea(li, 1, {workerPath: base + 'worker.min.js', corePath: base.replace(/\/$/, ''), langPath: base.replace(/\/$/, ''), workerBlobURL: false, gzip: true, cacheMethod: 'none'}); await w.setParameters({tessedit_pageseg_mode: '3'}); return w; }; // 3 = riconosce le colonne
     const foto = async i => { const p = await doc.getPage(i), v1 = p.getViewport({scale: 1}), sc = Math.min(3.2, 2100 / v1.width), vp = p.getViewport({scale: sc}), c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height; await p.render({canvasContext: c.getContext('2d'), viewport: vp}).promise; p.cleanup(); return [c, sc]; };
     if (lingua === 'auto') { // legge un paio di pagine nel mezzo e guarda se le parole comuni sono italiane o inglesi
       W = [await nuovo('ita+eng')]; let t = ''; for (const q of [.3, .5, .7, .15]) { if (lav.stop) return false; const [c] = await foto(Math.max(1, Math.ceil(n * q))); t += ' ' + (await W[0].recognize(c)).data.text; c.width = c.height = 0; if (conta(t).n > 250) break; }
       const k = conta(t); lingua = k.e > k.i * 1.5 ? 'eng' : 'ita'; await W[0].terminate(); W = []; if (lav.stop) return false; }
-    W = [await nuovo()]; while (W.length < quanti) W.push(await nuovo());
-    await Promise.all(W.map(async w => { while (da.length && !lav.stop) {
+    W = [await nuovo()];
+    // il primo comincia subito, gli altri si aggiungono appena pronti
+    await Promise.all(Array.from({length: quanti}, async (_, k) => { const w = k ? await nuovo().catch(() => null) : W[0]; if (!w) return; if (k) W.push(w); while (da.length && !lav.stop) {
       const i = da.shift(), [c, sc] = await foto(i);
       const {data} = await w.recognize(c, {}, {blocks: true, text: false}); c.width = c.height = 0;
       const R = righe(data, sc);

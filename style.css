@@ -179,3 +179,5 @@ dialog.mostro{width:min(680px,calc(100vw - 24px))}.mostro .ru{color:var(--ottone
 .stat{margin-top:12px;overflow-wrap:anywhere}.stat p{margin:8px 0;line-height:1.4}.stat dl{margin:0}.stat dl div{padding:7px 0;border-top:1px solid var(--line);line-height:1.35}.stat dt{display:inline;font-weight:700;color:var(--ottone)}.stat dt::after{content:": "}.stat dd{display:inline;margin:0}.stat p b{color:var(--ottone)}
 .car6{list-style:none;margin:12px 0;padding:0;display:grid;grid-template-columns:repeat(6,1fr);gap:6px}.car6 li{display:flex;flex-direction:column;align-items:center;padding:8px 2px;border:1px solid var(--filo);border-radius:10px;background:#15100c;line-height:1.15}.car6 span{color:var(--soft);font-size:15px}.car6 b{font-size:20px}.car6 i{font-style:normal;color:var(--ottone);font-size:15px;min-height:1em}
 @media(max-width:420px){.car6{grid-template-columns:repeat(3,1fr)}}
+.stat p{white-space:pre-line}
+main p.soft a{color:var(--ottone)}

@@ -6,7 +6,7 @@ import {nomiRiserva, GENTI} from './nomi.js';
 import {anima} from './anima.js';
 import {trovaMostri, schedaHtml, chiCe} from './scontri.js';
 import {spunti, domanda} from './spunti.js';
-const REV = 12;
+const REV = 13;
 const TIPI = ['Avventura', 'Libro del Master', 'Atlante', 'PNG e mostri', 'Mappe', 'Materiale per i giocatori', 'Altro'];
 const EDIZ = ['3.5', '5', '5.5', 'Altro'];
 const STATI = ['Da iniziare', 'In corso', 'Conclusa'];
@@ -304,14 +304,14 @@ const chiediOcr = id => {
   $('form', d).onsubmit = e => { e.preventDefault(); const l = $('#ol', d).value; d.close(); faiOcr(id, l); };
 };
 const faiOcr = async (id, lingua) => {
-  let doc, fatto = false; const v0 = vol(id), forza = !v0.scan || !!v0.tv;
+  let doc, fatto = false, i0 = null, t00 = 0; const v0 = vol(id), forza = !v0.scan || !!v0.tv;
   try {
     const t0 = await uno('testi', id), O = v0.ocrN && t0.o ? t0.o : Array(v0.n).fill(null), P = [...t0.p]; let dopo = 0;
     const metti = (extra, opz) => { const v = D.volumi.find(x => x.id === id); if (!v) { Ocr.ferma(); return; } Object.assign(v, extra); return scrivi([['volumi', v], ['testi', {...t0, o: O, p: P, s: extra.s || t0.s}]].map(([s, x]) => [s, s === 'volumi' ? (({s, ...r}) => r)(x) : x]), [], opz); };
     Ocr.pronto(); barraOcr('Preparo la lettura…'); doc = await apriPdf((await uno('file', id)).buf);
     setTimeout(() => $$(`.scan [data-id="${id}"]`).forEach(b => b.hidden = true), 0);
     const finito = await Ocr.riconosci({id, doc, lingua, gia: O, salta: i => !forza && !Ocr.pochi(t0.p[i - 1]),
-      avanti: (i, n) => barraOcr(`Leggo «${v0.titolo}»: pagina ${i} di ${n}`),
+      avanti: (i, n) => { if (i0 === null) { i0 = i; t00 = Date.now(); } const f = i - i0, m = f >= 8 ? Math.ceil((Date.now() - t00) / f * (n - i) / 60000) : 0; barraOcr(`Leggo «${v0.titolo}»: pagina ${i} di ${n}${m ? `, ancora circa ${num(m, 'minuto', 'minuti')}` : ''}`); },
       pagina: async (i, R) => { if (!vol(id)) { Ocr.ferma(); return; } O[i - 1] = R; P[i - 1] = testoPagina(Ocr.pezzi(R, v0.misure[i - 1][1])).s; if (++dopo % 5 === 0) await metti({ocrN: O.filter(Boolean).length}, {remoto: 1}); }});
     if (!vol(id)) return true;
     if (!finito) { await metti({ocrN: O.filter(Boolean).length}, {remoto: 1}); toast('Lettura interrotta: puoi riprenderla quando vuoi.'); }
@@ -398,7 +398,7 @@ const pagScontri = async sid => {
   const inc = i => `<article class="sch inc" data-cerca-in="${esc(piatto([i.nome, i.dove, ...i.chi.map(c => c.x.nome)].join(' ')))}"><div class="cap"><h3>${esc(i.nome)}</h3>${i.li ? `<span class="li">${/^\d/.test(i.li) ? 'LI ' : ''}${esc(i.li)}</span>` : ''}</div><div class="chi">${i.chi.map(c => `<button data-az="mostro" data-k="${esc(c.x.k)}">${c.q > 1 ? `<i>${c.q} ×</i> ` : ''}${esc(c.x.nome)}</button>`).join('') || '<p class="soft">Nessuna creatura con statistiche.</p>'}</div><a href="#/leggi/${i.v}/${i.p}">Leggi lo scontro a pagina ${i.p}</a></article>`;
   const sez = (tit, G, f) => G.length ? `<section class="gsch"><h2 class="sez">${tit}</h2>${G.map(([c, l]) => `<details class="grup" data-k="s|${esc(tit + c)}"${aperti.has('s|' + tit + c) || G.length === 1 ? ' open' : ''}><summary><h3>${esc(c || 'Nel resto dell\'avventura')}</h3><span>${l.length}</span></summary><div class="gri">${l.map(f).join('')}</div></details>`).join('')}</section>` : '';
   return `<main class="band">${testa}<div class="edz"><label for="edz">Statistiche del bestiario</label><select id="edz" data-edz data-id="${sid}">${Object.keys(BES).map(e => `<option value="${e}"${e === E ? ' selected' : ''}>D&amp;D ${e}</option>`).join('')}</select></div>${!B ? '<p class="err">Il bestiario non si è caricato: controlla la connessione e riapri questa pagina.</p>' : ''}
-   ${M.length ? `<input type="search" data-filtra aria-label="Filtra per mostro o incontro" placeholder="Filtra per mostro o incontro…"><p class="soft" data-vuoto hidden style="margin-top:16px">Niente con questa parola.</p>${sez('Incontri', grup(I, x => x.dove), inc)}${sez('Con la scheda nel tuo PDF', grup(P, x => x.dove), voce)}${N.length ? `<section class="gsch"><h2 class="sez">Nominati nel testo</h2><p class="soft" style="margin:-8px 0 12px">Il PDF li cita senza statistiche: la scheda viene dal bestiario di D&amp;D ${E}.</p><div class="gri">${N.map(voce).join('')}</div></section>` : ''}`
+   ${M.length ? `<input type="search" data-filtra aria-label="Filtra per mostro o incontro" placeholder="Filtra per mostro o incontro…"><p class="soft" data-vuoto hidden style="margin-top:16px">Niente con questa parola.</p>${sez('Incontri', grup(I, x => x.dove), inc)}${sez('Con la scheda nel tuo PDF', grup(P, x => x.dove), voce)}${N.length ? `<section class="gsch"><h2 class="sez">Nominati nel testo</h2><p class="soft" style="margin:-8px 0 12px">Il PDF li cita senza statistiche: la scheda viene dal bestiario di D&amp;D ${E}.</p><div class="gri">${N.map(voce).join('')}</div></section>` : ''}${E === '3.5' ? '' : `<p class="soft" style="margin-top:20px">Il bestiario viene dal <a href="https://www.dndbeyond.com/srd" target="_blank" rel="noopener">System Reference Document ${E === '5' ? '5.1' : '5.2'}</a> di Wizards of the Coast LLC, con licenza <a href="https://creativecommons.org/licenses/by/4.0/deed.it" target="_blank" rel="noopener">CC BY 4.0</a>, adattato per quest'app.</p>`}`
     : `<div class="vuoto" style="margin-top:18px">${dl.length ? `<p>«${esc(dl[0].titolo)}» è una scansione: prima devo leggerne il testo.</p><button class="pri" data-az="ocr" data-id="${dl[0].id}">Riconosci il testo</button>` : '<p>In questi PDF non ho riconosciuto mostri.</p>'}</div>`}</main>`;
 };
 const apriMostro = k => { const x = lotta && lotta.M.find(y => y.k === k); if (!x) return; const sid = vol(x.v).sagaId, C = x.inc && x.inc.length ? x.inc.map(i => ({t: i.nome, s: i.dove, p: i.p, v: i.v})) : x.stat ? x.comp : [];
