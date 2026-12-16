@@ -1,4 +1,4 @@
-const C = 'saghe-v14', CONDIVISI = 'saghe-condivisi', OCR = 'saghe-ocr2'; // OCR: motore pesante, si scarica solo quando serve e resta
+const C = 'saghe-v15', CONDIVISI = 'saghe-condivisi', OCR = 'saghe-ocr2'; // OCR: motore pesante, si scarica solo quando serve e resta
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'schede.js', 'racconto.js', 'tavolo.js', 'nomi.js', 'spunti.js', 'anima.js', 'scontri.js', 'prefazione.js', 'condividi.js', 'bestie/35.json', 'bestie/5.json', 'bestie/55.json', 'ocr.js', 'sincro.js', 'd20.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'img/archivio.jpg',
   'lib/pdf.min.js', 'lib/firebase.js', 'lib/pdf.worker.min.js', 'lib/font/asc700.woff2', 'lib/font/as400.woff2', 'lib/font/as500.woff2', 'lib/font/as700.woff2',
   ...['FoxitDingbats.pfb', 'FoxitFixed.pfb', 'FoxitFixedBold.pfb', 'FoxitFixedBoldItalic.pfb', 'FoxitFixedItalic.pfb', 'FoxitSerif.pfb', 'FoxitSerifBold.pfb', 'FoxitSerifBoldItalic.pfb', 'FoxitSerifItalic.pfb', 'FoxitSymbol.pfb', 'LiberationSans-Bold.ttf', 'LiberationSans-BoldItalic.ttf', 'LiberationSans-Italic.ttf', 'LiberationSans-Regular.ttf'].map(f => 'lib/standard_fonts/' + f)];
