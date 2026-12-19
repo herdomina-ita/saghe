@@ -8,7 +8,7 @@ import * as Cond from './condividi.js';
 import * as Ass from './assistente.js';
 import {trovaMostri, schedaHtml, chiCe} from './scontri.js';
 import {spunti, domanda} from './spunti.js';
-const REV = 16;
+const REV = 17;
 const TIPI = ['Avventura', 'Libro del Master', 'Atlante', 'PNG e mostri', 'Mappe', 'Materiale per i giocatori', 'Altro'];
 const EDIZ = ['3.5', '5', '5.5', 'Altro'];
 const STATI = ['Da iniziare', 'In corso', 'Conclusa'];

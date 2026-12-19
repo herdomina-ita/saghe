@@ -2,7 +2,7 @@
    Il PDF intero non parte mai: solo una ventina di brani scelti qui. */
 
 // codice del sito reCAPTCHA Enterprise per App Check (pubblico per natura: protegge l'accesso, non è una password)
-export const RECAPTCHA = '';
+export const RECAPTCHA = '6Le1RUsuAAAAAEJEnpdBEXzEcwGajc0LNmt8dgpT';
 const MODELLI = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
 
 const piatto = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’`]/g, "'").toLowerCase();
