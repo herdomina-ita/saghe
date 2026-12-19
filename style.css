@@ -184,3 +184,11 @@ main p.soft a{color:var(--ottone)}
 .pref{border:1px solid var(--filo);border-radius:14px;background:#1c1612;padding:16px 18px}.pref p{margin:0 0 10px;max-width:105ch;line-height:1.5;color:#e9dcc2}.pref .row{margin-top:4px}
 .arrivo{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;margin:0 0 18px;padding:16px 18px;border:1px solid var(--brace);border-radius:14px;background:linear-gradient(180deg,#33200f,#1d140c)}.arrivo h2{margin:0;font-size:24px}.arrivo p{margin:4px 0 0}.arrivo .err:empty{display:none}
 .inv li{display:flex;justify-content:space-between;align-items:center;gap:12px}.inv button{flex:none}
+.chiedi button.pri{display:inline-flex;align-items:center;gap:6px}.chiedi button svg{width:20px;height:20px}
+@media(max-width:520px){.chiedi button.pri span{display:none}}
+.chat{margin-top:14px;display:flex;flex-direction:column;gap:12px}.chat>.soft{margin:0}
+.chat .dom{align-self:flex-end;max-width:85%;margin:0;padding:10px 14px;border-radius:14px 14px 4px 14px;background:#3a2a17;border:1px solid var(--filo);color:var(--ink)}
+.risp{padding:14px 18px;border:1px solid var(--filo);border-radius:4px 14px 14px 14px;background:#1c1612;line-height:1.5}.risp p{margin:0 0 10px;max-width:105ch}.risp ul,.risp ol{margin:0 0 10px;padding-left:22px}.risp li{margin:4px 0}.risp h4{font-family:"Alegreya SC",Georgia,serif;color:var(--ottone);margin:12px 0 6px}.risp.ko{border-color:rgba(216,90,80,.5)}
+.risp a.pag{display:inline-block;padding:0 7px;border-radius:8px;background:rgba(232,180,90,.14);color:var(--ottone);text-decoration:none;white-space:nowrap;font-size:.92em}
+.fonti summary{cursor:pointer;color:var(--soft);min-height:32px}.fonti p{display:flex;flex-wrap:wrap;gap:6px}
+.pensa{animation:pensa 1.4s ease-in-out infinite}@keyframes pensa{50%{opacity:.45}}

@@ -18,8 +18,8 @@ const spiega = e => { const c = e && e.code || ''; return /permission-denied/.te
 
 /* A = {tutti, uno, scrivi, cambia(stato), occupato(), dopo()} dall'app */
 export const avvia = async app => {
-  A = app; F = await import('./lib/firebase.js');
-  const a = F.initializeApp(CONF, 'diario'); auth = F.getAuth(a); db = F.getFirestore(a);
+  A = app; F = await import('./lib/fb13.js');
+  const a = F.initializeApp(CONF, 'diario'); fa = a; auth = F.getAuth(a); db = F.getFirestore(a);
   if (window.PROVA_FIREBASE && location.hostname === 'localhost') { F.connectAuthEmulator(auth, 'http://127.0.0.1:9199', {disableWarnings: true}); F.connectFirestoreEmulator(db, '127.0.0.1', 8180); window.PROVA_FIREBASE({F, auth}); }
   F.onAuthStateChanged(auth, async u => {
     utente = u && u.email ? u : null; if (utente) { S.quando = 0; dire('pronto'); sincronizza(); } else if (S.stato !== 'fuori' || !S.testo) dire('fuori');
@@ -28,6 +28,8 @@ export const avvia = async app => {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) sincronizza(); });
   setInterval(() => { if (!document.hidden) sincronizza(); }, 90000);
 };
+// l'app Firebase, per l'assistente
+let fa = null; export const app = () => fa;
 export const entra = async () => { const p = new F.GoogleAuthProvider(); p.setCustomParameters({prompt: 'select_account'}); S.testo = ''; await F.signInWithPopup(auth, p); };
 export const esci = async () => { await F.signOut(auth); };
 let tM; export const modificato = (fra = 4000) => { clearTimeout(tM); tM = setTimeout(() => sincronizza(), fra); };
