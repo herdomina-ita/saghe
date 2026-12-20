@@ -1,7 +1,10 @@
 /* Avventure mandate da un diario all'altro: un pacco solo (copertine, PDF, testi) diviso in pezzi nella casella di chi riceve.
    I pezzi si cancellano appena l'avventura è entrata nell'altro diario. */
 const PEZZO = 700000; export const MASSIMO = 150 * 1048576;
-export const mailOk = m => /^[^\s@\/]+@[^\s@\/]+\.[a-z]{2,}$/i.test(m);
+export const mailOk = m => /^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/i.test(m);
+// errori di battitura comuni: lettere accentate dalla tastiera, gmail scritto male
+export const correggi = m => { const [u, d] = String(m).trim().toLowerCase().replace(/\s+/g, '').split('@'); if (!d) return null; const p = d.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9.-]/g, '');
+  const g = /^(g?m?a?i?l|gmai|gmial|gmali|gmaill|gnail|gmsil|gmal|igmail|gmail)\.(com|co|cm|con|it|om)$/.test(p) && p !== 'gmail.com' ? 'gmail.com' : p; const n = u.normalize('NFD').replace(/[\u0300-\u036f]/g, '') + '@' + g; return n !== m && mailOk(n) ? n : null; };
 const gz = async (u, verso) => new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(verso ? new CompressionStream('gzip') : new DecompressionStream('gzip'))).arrayBuffer());
 const nid = () => crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2);
 
