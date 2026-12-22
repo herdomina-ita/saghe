@@ -1,4 +1,5 @@
-/* Ponte verso il Tavolo del Master: porta mappe e incontri nell'avventura con lo stesso nome (stesso Firebase, stesso account).
+/* Ponte verso il Tavolo del Master: porta mappe e incontri nell'avventura con lo stesso nome (stesso Firebase).
+   R = {F, db, pre}: pre è vuoto per il tavolo principale, ['spazi', uid] per chi ha un tavolo proprio.
    Aggiunge e basta: scene, muri, segnalini e appunti che ci sono già non vengono toccati. */
 export const ED = {'35': '3.5', '5': '5', '55': '5.5'};
 const ch = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -7,12 +8,13 @@ const meno = s => String(s || '').replace(/[−–—]/g, '-');
 export const idMappa = (tit, k) => 'dm' + hash(ch(tit) + '|' + k), idScontro = (tit, nome) => 'di' + hash(ch(tit) + '|' + ch(nome));
 
 /* ---- le avventure del Tavolo ---- */
-export const avventure = async (F, db) => Object.fromEntries(await Promise.all(Object.keys(ED).map(async e => { const d = await F.getDoc(F.doc(db, 'avventure', e)), l = d.exists() && Array.isArray(d.data().lista) ? d.data().lista.filter(x => x && x.id) : []; return [e, l.some(x => x.id === 'base') ? l : [{id: 'base', nome: 'Avventura principale'}, ...l]]; })));
+const D = (R, ...p) => R.F.doc(R.db, ...R.pre, ...p);
+export const avventure = async R => Object.fromEntries(await Promise.all(Object.keys(ED).map(async e => { const d = await R.F.getDoc(D(R, 'avventure', e)), l = d.exists() && Array.isArray(d.data().lista) ? d.data().lista.filter(x => x && x.id) : []; return [e, l.some(x => x.id === 'base') ? l : [{id: 'base', nome: 'Avventura principale'}, ...l]]; })));
 // stesso nome; se c'è in più edizioni, quella dell'avventura
 export const abbina = (A, titolo, edizione) => { const t = ch(titolo), pr = Object.keys(ED).find(e => ED[e] === edizione), E = [pr, ...Object.keys(ED).filter(e => e !== pr)].filter(Boolean); for (const f of [n => n === t, n => n.length > 5 && t.length > 5 && (n.includes(t) || t.includes(n))]) for (const e of E) { const x = A[e].find(y => f(ch(y.nome))); if (x) return {ed: e, id: x.id, nome: x.nome}; } return null; };
-export const crea = async (F, db, ed, nome) => { const x = {id: 'a' + Date.now().toString(36), nome: nome.slice(0, 80)}; await F.setDoc(F.doc(db, 'avventure', ed), {lista: F.arrayUnion(x)}, {merge: true}); return {ed, ...x}; };
+export const crea = async (R, ed, nome) => { const x = {id: 'a' + Date.now().toString(36), nome: nome.slice(0, 80)}; await R.F.setDoc(D(R, 'avventure', ed), {lista: R.F.arrayUnion(x)}, {merge: true}); return {ed, ...x}; };
 const chiaveT = a => a.ed + '_' + a.id;
-export const presenti = async (F, db, a) => { const d = await F.getDoc(F.doc(db, 'vtt', chiaveT(a))), m = d.exists() ? d.data() : {}; return {scene: new Set((m.scenes || []).map(x => x.id)), cestino: new Set((m.cestino || []).map(x => x.id))}; };
+export const presenti = async (R, a) => { const d = await R.F.getDoc(D(R, 'vtt', chiaveT(a))), m = d.exists() ? d.data() : {}; return {scene: new Set((m.scenes || []).map(x => x.id)), cestino: new Set((m.cestino || []).map(x => x.id))}; };
 
 /* ---- mappa → immagine leggera, come la salva il Tavolo ---- */
 export const immagine = c => { let q = .84, k = 1, url = '', w = c.width, h = c.height; for (let i = 0; i < 10; i++) { let x = c; if (k < 1) { x = document.createElement('canvas'); x.width = w = Math.round(c.width * k); x.height = h = Math.round(c.height * k); x.getContext('2d').drawImage(c, 0, 0, w, h); } url = x.toDataURL('image/jpeg', q); if (url.length < 900000) break; if (q > .6) q -= .1; else k *= .82; } return {url, w, h}; };
@@ -60,8 +62,8 @@ export const mappaDi = (inc, M) => { const nudo = m => ch(m.nome).replace(/^(?:m
 /* ---- scrittura ---- */
 const scena = (nome, im, gr, tok) => ({nome, map: im ? {img: im.id, w: im.w, h: im.h} : {img: '', w: 0, h: 0}, grid: {s: gr ? gr.s : 70, ox: gr ? gr.ox : 0, oy: gr ? gr.oy : 0, show: true, col: '#000000', op: .4}, cols: 24, rows: 18, tok: tok || {}, fog: {on: false, r: ''}, t: Date.now()});
 /* voci: [{sid, nome, mappa: {id, disegna()} | null, C: creature | null, nota, li}] */
-export const porta = async (F, db, a, voci, passo) => {
-  const K = chiaveT(a), fatte = [], im = new Map(), d = (...p) => F.doc(db, ...p); let ko = null;
+export const porta = async (R, a, voci, passo) => {
+  const {F} = R, K = chiaveT(a), fatte = [], im = new Map(), d = (...p) => D(R, ...p); let ko = null;
   try { for (const [i, v] of voci.entries()) { passo(i, voci.length, v.nome); let m = null;
       if (v.mappa) { m = im.get(v.mappa.id); if (!m) { const c = await v.mappa.disegna(), r = immagine(c), g = griglia(c), z = r.w / c.width; m = {id: v.mappa.id, w: r.w, h: r.h, g: g && {s: +(g.s * z).toFixed(2), ox: +(g.ox * z).toFixed(1), oy: +(g.oy * z).toFixed(1)}}; if (m.g && m.g.s < 10) m.g = null; await F.setDoc(d('vttimg', m.id), {d: r.url, t: Date.now()}); im.set(m.id, m); c.width = c.height = 0; } }
       const s = m && m.g ? m.g.s : 70, cols = m ? Math.max(4, Math.floor(m.w / s)) : 24, rows = m ? Math.max(4, Math.floor(m.h / s)) : 18; await F.setDoc(d('vttsc', K + '_' + v.sid), scena(v.nome, m, m && m.g, v.C ? schiera(v.C, cols, rows) : {}));

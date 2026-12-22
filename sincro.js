@@ -18,7 +18,7 @@ const spiega = e => { const c = e && e.code || ''; return /permission-denied/.te
 
 /* A = {tutti, uno, scrivi, cambia(stato), occupato(), dopo()} dall'app */
 export const avvia = async app => {
-  A = app; F = await import('./lib/fb14.js');
+  A = app; F = await import('./lib/fb15.js');
   const a = F.initializeApp(CONF, 'diario'); fa = a; auth = F.getAuth(a); db = F.getFirestore(a);
   if (window.PROVA_FIREBASE && location.hostname === 'localhost') { F.connectAuthEmulator(auth, 'http://127.0.0.1:9199', {disableWarnings: true}); F.connectFirestoreEmulator(db, '127.0.0.1', 8180); window.PROVA_FIREBASE({F, auth}); }
   F.onAuthStateChanged(auth, async u => {
@@ -30,8 +30,19 @@ export const avvia = async app => {
 };
 // l'app Firebase, per l'assistente
 let fa = null; export const app = () => fa;
+/* ---- secondo accesso, separato da Google: il nome utente Master del Tavolo ----
+   Il Tavolo dà a ogni nome utente un account Firebase suo. co-Master: scrive nelle avventure principali; tavolo proprio: sotto spazi/<uid>/… */
+const DOM = '@ospiti.tavolo-del-master.it', slug = n => String(n || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9._-]+/g, '');
+let auth2, db2, tav = null, prontoT = null;
+const apriTavolo = () => prontoT ||= (async () => { const a = F.initializeApp(CONF, 'tavolo'); auth2 = F.getAuth(a); db2 = F.getFirestore(a); if (window.PROVA_FIREBASE && location.hostname === 'localhost') { F.connectAuthEmulator(auth2, 'http://127.0.0.1:9199', {disableWarnings: true}); F.connectFirestoreEmulator(db2, '127.0.0.1', 8180); }
+  const u = await new Promise(r => { const via = F.onAuthStateChanged(auth2, x => { via(); r(x); }); }); if (u) await chiSei(u).catch(e => { console.error(e); prontoT = null; throw e; }); })();
+const chiSei = async u => { const d = await F.getDoc(F.doc(db2, 'comaster', u.uid)); if (!d.exists()) { tav = null; await F.signOut(auth2); return null; } const x = d.data(); return tav = {nome: x.nome || (u.email || '').split('@')[0], sp: x.proprio ? u.uid : ''}; };
+// il nome utente collegato ha la precedenza; senza, vale l'account Google del proprietario
+export const tavolo = async () => { if (!F) return null; await apriTavolo(); return tav ? {F, db: db2, pre: tav.sp ? ['spazi', tav.sp] : [], nome: tav.nome, sp: tav.sp, utente: true} : mio() ? {F, db, pre: [], nome: utente.email, sp: '', utente: false} : null; };
+export const tavoloEntra = async (nome, pw) => { const n = slug(nome); if (!n) throw Object.assign(new Error('nome'), {code: 'nome'}); await apriTavolo(); const c = await F.signInWithEmailAndPassword(auth2, n + DOM, pw), t = await chiSei(c.user); if (!t) throw Object.assign(new Error('non master'), {code: 'non-master'}); return t; };
+export const tavoloEsci = async () => { await apriTavolo(); tav = null; await F.signOut(auth2); };
 export const entra = async () => { const p = new F.GoogleAuthProvider(); p.setCustomParameters({prompt: 'select_account'}); S.testo = ''; await F.signInWithPopup(auth, p); };
-export const esci = async () => { await F.signOut(auth); };
+export const esci = async () => { if (prontoT) await tavoloEsci().catch(console.error); else if (F) await apriTavolo().then(tavoloEsci).catch(console.error); await F.signOut(auth); };
 let tM; export const modificato = (fra = 4000) => { clearTimeout(tM); tM = setTimeout(() => sincronizza(), fra); };
 
 export const sincronizza = () => {
