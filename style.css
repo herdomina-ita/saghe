@@ -192,3 +192,10 @@ main p.soft a{color:var(--ottone)}
 .risp a.pag{display:inline-block;padding:0 7px;border-radius:8px;background:rgba(232,180,90,.14);color:var(--ottone);text-decoration:none;white-space:nowrap;font-size:.92em}
 .fonti summary{cursor:pointer;color:var(--soft);min-height:32px}.fonti p{display:flex;flex-wrap:wrap;gap:6px}
 .pensa{animation:pensa 1.4s ease-in-out infinite}@keyframes pensa{50%{opacity:.45}}
+/* mappe */
+.carte{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px}@media(max-width:520px){.carte{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}}
+.carta{padding:10px;display:flex;flex-direction:column;gap:4px}.carta[hidden]{display:none}.carta .img{display:grid;place-items:center;width:100%;height:auto;aspect-ratio:4/3;padding:0;overflow:hidden;border-radius:10px;background:#0e0b08}.carta .img img{width:100%;height:100%;object-fit:contain;display:block}.carta h3{margin:6px 2px 0;font-size:20px;line-height:1.15;overflow-wrap:anywhere}.carta p{margin:0 2px}
+dialog.mappa{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;background:#0b0907;overflow:hidden}dialog.mappa[open]{display:flex;flex-direction:column}
+.mappa .su,.mappa .giu{flex:none;display:flex;align-items:center;gap:8px;padding:8px 10px;background:#17110c}.mappa .su b{flex:1;min-width:0;font-family:"Alegreya SC",Georgia,serif;font-size:21px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mappa .giu{justify-content:center;padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+.mappa .tela{position:relative;flex:1;min-height:0;overflow:hidden;touch-action:none;cursor:grab;user-select:none}.mappa .tela:active{cursor:grabbing}.mappa .tela canvas{position:absolute;left:50%;top:50%;max-width:none;transform-origin:center}.mappa .tela p{padding:40px;text-align:center}
+@media(min-width:821px) and (max-width:1100px){.due-sch{flex-wrap:wrap}.due-sch a{flex:1 1 30%}}
