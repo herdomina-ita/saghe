@@ -67,7 +67,7 @@ export const html = (t, vol) => {
 
 /* ---- rete ---- */
 let M = null, mi = 0;
-const modello = async (app, i) => { const F = await import('./lib/ai13.js'); if (RECAPTCHA && !modello.ac) { modello.ac = F.initializeAppCheck(app, {provider: new F.ReCaptchaEnterpriseProvider(RECAPTCHA), isTokenAutoRefreshEnabled: true}); } const ai = F.getAI(app, {backend: new F.GoogleAIBackend()}); return F.getGenerativeModel(ai, {model: MODELLI[i], systemInstruction: ISTRUZIONI, generationConfig: {temperature: .3, maxOutputTokens: 1400}}); };
+const modello = async (app, i) => { const F = await import('./lib/ai14.js'); if (RECAPTCHA && !modello.ac) { modello.ac = F.initializeAppCheck(app, {provider: new F.ReCaptchaEnterpriseProvider(RECAPTCHA), isTokenAutoRefreshEnabled: true}); } const ai = F.getAI(app, {backend: new F.GoogleAIBackend()}); return F.getGenerativeModel(ai, {model: MODELLI[i], systemInstruction: ISTRUZIONI, generationConfig: {temperature: .3, maxOutputTokens: 1400}}); };
 export const errore = e => { const m = String(e && (e.message + ' ' + (e.code || '') + ' ' + JSON.stringify(e.customErrorData || '')) || e);
   if (navigator.onLine === false || /failed to fetch|networkerror|load failed/i.test(m)) return 'Manca la rete: l\'assistente funziona solo in linea.';
   if (/api-not-enabled|has not been used|is disabled|SERVICE_DISABLED|firebasevertexai|AI Logic/i.test(m) && !/app.?check/i.test(m)) return 'L\'assistente non è ancora attivato: in Firebase manca «AI Logic».';
