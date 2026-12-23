@@ -7,8 +7,14 @@
    "descr": "Un regno di campane, e una nebbia che cancella la memoria.",
    "livelli": "1–20",
    "pagine": 205,
+   "v": "2698a470cf",
    "peso": 24790913,
-   "v": "2698a470cf"
+   "mappe": {
+    "titolo": "Il Primo Verso · Mappe per i giocatori",
+    "n": 42,
+    "peso": 11967868,
+    "v": "ac496e7986"
+   }
   },
   {
    "id": "verso-di-luce",
@@ -16,8 +22,14 @@
    "descr": "Isole, fari e ombre. Centotto anni dopo il Primo Verso.",
    "livelli": "1–20",
    "pagine": 143,
-   "peso": 23368172,
-   "v": "87d90d548f"
+   "v": "127738f184",
+   "peso": 23587781,
+   "mappe": {
+    "titolo": "Il Verso di Luce · Mappe per i giocatori",
+    "n": 45,
+    "peso": 11607013,
+    "v": "0d802dc181"
+   }
   },
   {
    "id": "verso-di-sabbia",
@@ -25,8 +37,14 @@
    "descr": "Un deserto dove il tempo si ferma, e una casa sul guscio di una tartaruga.",
    "livelli": "1–20",
    "pagine": 140,
-   "peso": 22283146,
-   "v": "6779d2ff2a"
+   "v": "0c0a3a959c",
+   "peso": 22468107,
+   "mappe": {
+    "titolo": "Il Verso di Sabbia · Mappe per i giocatori",
+    "n": 46,
+    "peso": 11431849,
+    "v": "7bb6577bc1"
+   }
   },
   {
    "id": "ultimo-verso",
@@ -34,8 +52,14 @@
    "descr": "Ghiaccio, promesse e una stufa tirata da un asino. La fine della storia.",
    "livelli": "1–20",
    "pagine": 149,
-   "peso": 22822259,
-   "v": "bcc2b5a9b0"
+   "v": "6ecc944af2",
+   "peso": 23014065,
+   "mappe": {
+    "titolo": "L’Ultimo Verso · Mappe per i giocatori",
+    "n": 56,
+    "peso": 13565111,
+    "v": "cd5cef544a"
+   }
   }
  ]
 }

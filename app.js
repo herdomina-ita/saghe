@@ -11,7 +11,7 @@ import * as Porta from './porta.js';
 import * as Pronte from './pronte.js';
 import {trovaMostri, schedaHtml, chiCe} from './scontri.js';
 import {spunti, domanda} from './spunti.js';
-const REV = 26;
+const REV = 27;
 const TIPI = ['Avventura', 'Libro del Master', 'Atlante', 'PNG e mostri', 'Mappe', 'Materiale per i giocatori', 'Altro'];
 const EDIZ = ['3.5', '5', '5.5', 'Altro'];
 const STATI = ['Da iniziare', 'In corso', 'Conclusa'];
@@ -105,7 +105,8 @@ const indicePdf = async doc => {
 const etichette = k => Object.fromEntries(String(k || '').split(';').map(x => x.split('=')).filter(x => x.length > 1).map(([a, ...b]) => [a.trim().toLowerCase(), b.join('=').trim()]));
 // personaggi e luoghi: se il PDF porta con sé una scheda pronta (allegato schede.json) uso quella, altrimenti li ricavo dal testo
 const schedePdf = async (doc, grezzo) => {
-  try { const a = Object.values(await doc.getAttachments() || {}).find(x => /schede\.json$/i.test(x.filename)); if (a) { const j = JSON.parse(new TextDecoder().decode(a.content)), f = l => (Array.isArray(l) ? l : []).filter(x => x && x.nome).map(x => ({nome: String(x.nome), ruolo: String(x.ruolo || ''), testo: String(x.testo || ''), dove: String(x.dove || ''), citta: String(x.citta || ''), imp: x.imp === false ? 0 : 1, p: +x.p || 0, comp: []})); if (f(j.personaggi).length + f(j.luoghi).length) return {v: 999, personaggi: f(j.personaggi), luoghi: f(j.luoghi)}; } } catch (e) { console.error(e); }
+  try { const a = Object.values(await doc.getAttachments() || {}).find(x => /schede\.json$/i.test(x.filename)); if (a) { const j = JSON.parse(new TextDecoder().decode(a.content)); if (j.vuoto) return {v: 999, personaggi: [], luoghi: []}; const f = l => (Array.isArray(l) ? l : []).filter(x => x && x.nome).map(x => ({nome: String(x.nome), ruolo: String(x.ruolo || ''), testo: String(x.testo || ''), dove: String(x.dove || ''), citta: String(x.citta || ''), imp: x.imp === false || x.imp === 0 ? 0 : 1, p: +x.p || 0, comp: []})); if (f(j.personaggi).length + f(j.luoghi).length) { const L = k => Array.isArray(j[k]) ? j[k] : null, base = L('missioni') ? {} : estrai(grezzo); // un allegato vecchio ha solo nomi e luoghi: il resto lo leggo dal testo
+      return {...base, v: 999, personaggi: f(j.personaggi), luoghi: f(j.luoghi), ...(L('missioni') ? {missioni: f(j.missioni), oggetti: f(j.oggetti), tesori: f(j.tesori), scontri: (L('scontri') || []).filter(x => x && x.nome && Array.isArray(x.righe)).map(x => ({ruolo: '', testo: '', gs: '', dove: '', citta: '', ...x, comp: []})), incontri: (L('incontri') || []).filter(x => x && x.nome).map(x => ({li: '', dove: '', testo: '', ...x})), titoli: L('titoli') || [], pref: j.pref || null} : {})}; } } } catch (e) { console.error(e); }
   try { return estrai(grezzo); } catch (e) { console.error(e); return {v: VERS, personaggi: [], luoghi: []}; }
 };
 const analizza = async (file, passo) => {
@@ -703,23 +704,46 @@ const leggi = async (id, pag, q) => {
 };
 
 /* ---------- avventure pronte ---------- */
+// un PDF pronto entra nel diario da solo: titolo, avventura e tipo li conosco già. Quello vecchio con lo stesso titolo viene sostituito
+const mettiPronto = async (a, f, file, ordine, tipo, passo) => {
+  const x = await analizza(file, passo), old = D.volumi.find(v => !v.mappa && chiave(v.titolo) === chiave(f.titolo)), metti = [];
+  let s = old && saga(old.sagaId) || D.saghe.find(s => chiave(s.titolo) === chiave(a.titolo));
+  if (!s) { s = {id: nid(), titolo: a.titolo, edizione: '3.5', livelli: a.livelli, stato: STATI[0], descr: a.descr, cop: null, creata: Date.now()}; metti.push(['saghe', s]); }
+  const v = {...(old || {id: nid(), pagina: 1, letto: 0, segnalibri: [], ordine}), tv: 0, ocrN: 0, ocrV: 0, scan: 0, sagaId: s.id, titolo: f.titolo, tipo: old ? old.tipo : tipo, n: x.n, peso: x.buf.byteLength, misure: x.misure, indice: x.indice, cop: x.cop, aggiunto: Date.now()};
+  v.pagina = Math.min(v.pagina, x.n); v.segnalibri = v.segnalibri.filter(p => p <= x.n);
+  metti.push(['volumi', v], ['file', {id: v.id, buf: x.buf}], ['testi', {id: v.id, p: x.pagine, s: x.schede}]); await scrivi(metti); testiC = null; trovati.clear(); await carica(); return {x, s};
+};
 const avvPronte = async () => {
   let I; try { I = await Pronte.elenco(); } catch (e) { console.error(e); toast('Serve la rete per vedere le avventure pronte.'); return; }
-  const stato = a => { const V = D.volumi.filter(v => chiave(v.titolo) === chiave(a.titolo)); return V.some(v => v.peso === a.peso) ? 'gia' : V.length ? 'nuova' : ''; };
-  const S = I.avventure.map(stato), d = finestra(`<form method="dialog"><h2>Avventure pronte</h2><p class="soft">Scegli quali mettere nel diario. Per aprirle serve la parola d'ordine del Giornale.</p>
-   ${I.avventure.map((a, i) => `<label class="chk"><input type="checkbox" name="a" value="${i}"${S[i] === 'gia' ? '' : ' checked'}><span><b>${esc(a.titolo)}</b><br><span class="soft">${esc(a.descr)}<br>${num(a.pagine, 'pagina', 'pagine')} · ${peso(a.peso)}${S[i] === 'gia' ? ' · già nel diario' : S[i] ? ' · versione aggiornata' : ''}</span></span></label>`).join('')}
+  const pezzi = a => [{id: a.id, titolo: a.titolo, peso: a.peso, v: a.v}, ...(a.mappe ? [{id: a.id + '-mappe', ...a.mappe, carte: 1}] : [])], c = f => D.volumi.some(v => chiave(v.titolo) === chiave(f.titolo)), ok = f => D.volumi.some(v => chiave(v.titolo) === chiave(f.titolo) && v.peso === f.peso);
+  const stato = a => pezzi(a).every(ok) ? 'gia' : pezzi(a).some(c) ? 'nuova' : '', S = I.avventure.map(stato), tutte = S.every(s => s === 'gia');
+  const d = finestra(`<form method="dialog"><h2>Avventure pronte</h2><p class="soft">${tutte ? 'Le hai già tutte, aggiornate all\'ultima versione.' : 'Entrano già complete: libro, mappe per i giocatori, personaggi, luoghi, missioni, tesori e incontri. Scrivi la parola d\'ordine del Giornale e premi il pulsante.'}</p>
+   ${I.avventure.map((a, i) => `<label class="chk"><input type="checkbox" name="a" value="${i}"${S[i] === 'gia' ? '' : ' checked'}><span><b>${esc(a.titolo)}</b><br><span class="soft">${esc(a.descr)}<br>${num(a.pagine, 'pagina', 'pagine')}${a.mappe ? ' · ' + num(a.mappe.n, 'mappa', 'mappe') : ''} · ${peso(pezzi(a).reduce((s, f) => s + f.peso, 0))}${S[i] === 'gia' ? ' · già nel diario' : S[i] ? ' · versione più completa' : ''}</span></span></label>`).join('')}
    <label for="pw">Parola d'ordine</label><input id="pw" name="pw" type="password" required autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
    <label class="chk"><input type="checkbox" data-vedi><span>Mostra la parola</span></label>
-   <p class="err" data-e role="alert"></p><div class="barra" data-b hidden><i style="width:0"></i></div><div class="row fine"><button class="pri" data-ok>Prendi</button><button type="button" data-chiudi>Annulla</button></div></form>`);
-  let via = false; d.addEventListener('close', () => via = true); const pw = $('#pw', d), b = $('[data-ok]', d), err = t => $('[data-e]', d).textContent = t;
+   <p class="err" data-e role="alert"></p><p class="soft" data-p role="status" hidden></p><div class="barra" data-b hidden><i style="width:0"></i></div><div class="row fine"><button class="pri" data-ok>Importa tutto</button><button type="button" data-chiudi>Annulla</button></div></form>`);
+  let via = false, blocco = null; d.addEventListener('close', () => { via = true; try { blocco && blocco.release(); } catch (_) {} }); const pw = $('#pw', d), b = $('[data-ok]', d), err = t => $('[data-e]', d).textContent = t, scelte = () => $$('[name=a]:checked', d).map(x => I.avventure[x.value]);
+  const nomeB = () => { const n = scelte().length; b.textContent = n === I.avventure.length ? 'Importa tutto' : n ? `Importa ${num(n, 'avventura', 'avventure')}` : 'Importa'; }; nomeB(); $$('[name=a]', d).forEach(x => x.onchange = nomeB);
   $('[data-vedi]', d).onchange = e => pw.type = e.target.checked ? 'text' : 'password';
   $('form', d).onsubmit = async e => {
-    e.preventDefault(); err(''); const X = $$('[name=a]:checked', d).map(x => I.avventure[x.value]); if (!X.length) { err('Scegli almeno un\'avventura.'); return; }
-    // comincia dalla più leggera: se la parola è sbagliata lo dice subito
-    const ord = [...X].sort((p, q) => p.peso - q.peso), F = new Map(), tot = X.reduce((s, a) => s + a.peso, 0); let fatto = 0; const barra = $('[data-b]', d); barra.hidden = false; b.disabled = true;
-    try { for (const a of ord) { b.textContent = `Prendo «${a.titolo}»…`; F.set(a.id, await Pronte.prendi(a, I.giri, pw.value.trim(), f => $('i', barra).style.width = (fatto + f * a.peso) / tot * 100 + '%')); fatto += a.peso; if (via) return; } }
-    catch (x) { console.error(x); if (via) return; barra.hidden = true; b.disabled = false; b.textContent = 'Prendi'; err(x.parola ? 'La parola d\'ordine non è giusta. Attenzione a maiuscole e simboli.' : 'Non riesco a scaricare: controlla la rete e riprova.'); return; }
-    d.close(); importa(X.map(a => F.get(a.id)));
+    e.preventDefault(); err(''); const X = scelte(); if (!X.length) { err('Scegli almeno un\'avventura.'); return; }
+    const barra = $('[data-b]', d), riga = $('[data-p]', d), blocca = si => { b.disabled = si; barra.hidden = riga.hidden = !si; $$('input', d).forEach(x => x.disabled = si); }, parola = pw.value.trim(); blocca(true); b.textContent = 'Importo…'; riga.textContent = 'Controllo la parola d\'ordine…';
+    let qui = ''; const conto = {av: new Set(), libri: 0, carte: 0};
+    try {
+      await Pronte.verifica(I.giri, parola); try { blocco = await navigator.wakeLock.request('screen'); } catch (_) {}
+      // un file alla volta, salvato subito: se si interrompe, riparte da dove era arrivato
+      const L = X.flatMap(a => { const P = pezzi(a), M = P.filter(f => !ok(f)); return (M.length ? M : P).map(f => ({a, f})); }), tot = L.reduce((s, x) => s + x.f.peso, 0); let fatto = 0; const avanti = f => $('i', barra).style.width = f / tot * 100 + '%';
+      for (const [k, {a, f}] of L.entries()) {
+        qui = f.titolo; const dico = t => riga.textContent = `${k + 1} di ${L.length} · «${a.titolo}»${f.carte ? ', mappe' : ''}: ${t}`; dico('scarico…');
+        const file = await Pronte.prendi(f, I.giri, parola, q => avanti(fatto + q * f.peso * .6)); if (via) return;
+        await mettiPronto(a, f, file, f.carte ? 2 : 1, f.carte ? 'Mappe' : 'Libro del Master', (i, n) => { dico(`leggo pagina ${i} di ${n}`); avanti(fatto + f.peso * (.6 + .4 * i / n)); });
+        fatto += f.peso; avanti(fatto); conto.av.add(a.id); if (f.carte) conto.carte += f.n; else conto.libri++; if (via) break;
+      }
+    } catch (x) { console.error(x); if (via) return; blocca(false); nomeB(); err(x.parola ? 'La parola d\'ordine non è giusta. Attenzione a maiuscole e simboli.' : /quota/i.test(x.name + x.message) ? erroreSpazio(x) : (qui && conto.av.size ? 'Mi sono fermato a «' + qui + '». Quello che è già entrato resta. ' : '') + 'Controlla la rete e premi di nuovo.'); return; }
+    try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (_) {}
+    if (via) { if (location.hash === '#/avventure') mostra(); return; }
+    d.innerHTML = `<h2>Fatto</h2><p>${num(conto.av.size, 'avventura è nel diario, completa', 'avventure sono nel diario, complete')}${conto.carte ? `, con ${num(conto.carte, 'mappa', 'mappe')} per i giocatori` : ''}.</p><div class="row fine"><button class="pri" data-chiudi>Vai alle avventure</button></div>`;
+    d.addEventListener('close', () => { if (location.hash === '#/avventure') mostra(); else location.hash = '#/avventure'; });
   };
 };
 
@@ -730,6 +754,7 @@ const mostra = async () => {
   const g = ++giro; chiudiLett(); const [h, qs] = location.hash.slice(1).split('?'), [, a, b, c] = h.split('/'), q = new URLSearchParams(qs || '');
   let t = 'Il Diario delle Avventure', html;
   if (a === 'condivisi') return condivisi();
+  if (a === 'pronte') { history.replaceState(null, '', '#/avventure'); await mostra(); return avvPronte(); }
   if (a === 'leggi') { document.title = ((vol(b) || {}).titolo || 'PDF') + ' · Diario delle Avventure'; return leggi(b, c ? Math.max(1, Math.min((vol(b) || {n: 1}).n, parseInt(c) || 1)) : 0, q.get('q')); }
   if (a === 'avventura' || a === 'saga') { if (c === 'mappe') { html = await pagMappe(b); t = 'Mappe'; } else if (c === 'scontri') { html = await pagScontri(b); t = 'Scontri dell\'avventura'; } else if (c === 'spunti') { html = await pagSpunti(b); t = 'Spunti'; } else if (c === 'nomi') { html = await pagNomi(b); t = 'Nomi di riserva'; } else if (tipoSch(c)) { html = await pagSchede(b, c); t = tipoSch(c).tit + ' · ' + ((saga(b) || {}).titolo || ''); } else { html = pagSaga(b); t = ((saga(b) || {}).titolo || 'Avventura') + ' · Diario delle Avventure'; } } else if (a === 'avventure' || a === 'saghe') { html = pagSaghe(); t = 'Le avventure · Diario delle Avventure'; } else if (a === 'cerca') html = await pagCerca(q.get('q') || '', q.get('s')); else html = home();
   if (g !== giro) return; if (c !== 'mappe') chiudiMappe(); document.title = t; $('#app').innerHTML = html; aggArrivi(); if ($('.eroe .fig')) anima($('.eroe .fig'), 'img/archivio.jpg'); if ((a === 'avventura' || a === 'saga') && !c) { contaSchede(b); disegnaChat(b); } if (c === 'mappe') miniature();

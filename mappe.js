@@ -1,7 +1,7 @@
 /* Mappe dell'avventura: le trova fra le immagini grandi del PDF, le ritaglia e le mostra a tutto schermo. */
-export const VMAP = 1;
+export const VMAP = 2;
 const DID = /^(?:la |le |the )?(?:mapp[ae]|cartin[ae]|planimetri[ae]|piant[ae] (?=d[aei]|:|\d)|(?:battle ?|dungeon ?)?maps?|floor ?plan)\b/i, CODA = /[\s(—–-](?:mappa|map)\)?\.?$/i;
-const nomeDa = t => { let x = t.replace(/\s+/g, ' ').trim(); const m = x.match(/^(?:mapp[ae]|cartina|planimetria|pianta|maps?)\s*(?:\d+\s*)?[:—–-]\s*(.{3,})$/i); if (m) x = m[1]; x = x.replace(/([^:.;]{8,}?)\s*[:.;(].*$/, '$1').trim(); return x.length > 64 ? x.slice(0, x.lastIndexOf(' ', 62)) + '…' : x; };
+const nomeDa = t => { let x = t.replace(/\s+/g, ' ').trim(); const m = x.match(/^(?:mapp[ae]|cartina|planimetria|pianta|maps?)\s*(?:\d+\s*)?[.:—–-]\s*(.{3,})$/i); if (m) x = m[1].replace(/^mappa (?:di|del|della|dell')\s+(?=[A-Z])/i, ''); x = x.replace(/([^:.;]{8,}?)\s*[:.;(].*$/, '$1').replace(/[\s.,;:]+$/, ''); return x.length > 64 ? x.slice(0, x.lastIndexOf(' ', 62)) + '…' : x; };
 const per = (a, b) => [a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1], a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3], a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5]];
 const area = r => Math.max(0, r[2] - r[0]) * Math.max(0, r[3] - r[1]);
 
