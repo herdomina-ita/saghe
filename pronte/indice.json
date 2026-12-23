@@ -1,0 +1,41 @@
+{
+ "giri": 600000,
+ "avventure": [
+  {
+   "id": "primo-verso",
+   "titolo": "Il Primo Verso",
+   "descr": "Un regno di campane, e una nebbia che cancella la memoria.",
+   "livelli": "1–20",
+   "pagine": 205,
+   "peso": 24790913,
+   "v": "2698a470cf"
+  },
+  {
+   "id": "verso-di-luce",
+   "titolo": "Il Verso di Luce",
+   "descr": "Isole, fari e ombre. Centotto anni dopo il Primo Verso.",
+   "livelli": "1–20",
+   "pagine": 94,
+   "peso": 2077828,
+   "v": "9833c60d5e"
+  },
+  {
+   "id": "verso-di-sabbia",
+   "titolo": "Il Verso di Sabbia",
+   "descr": "Un deserto dove il tempo si ferma, e una casa sul guscio di una tartaruga.",
+   "livelli": "1–20",
+   "pagine": 89,
+   "peso": 1951000,
+   "v": "8751d5126e"
+  },
+  {
+   "id": "ultimo-verso",
+   "titolo": "L’Ultimo Verso",
+   "descr": "Ghiaccio, promesse e una stufa tirata da un asino. La fine della storia.",
+   "livelli": "1–20",
+   "pagine": 98,
+   "peso": 2063959,
+   "v": "e490574bbe"
+  }
+ ]
+}

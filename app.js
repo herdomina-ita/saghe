@@ -8,9 +8,10 @@ import * as Cond from './condividi.js';
 import * as Ass from './assistente.js';
 import * as Map2 from './mappe.js';
 import * as Porta from './porta.js';
+import * as Pronte from './pronte.js';
 import {trovaMostri, schedaHtml, chiCe} from './scontri.js';
 import {spunti, domanda} from './spunti.js';
-const REV = 21;
+const REV = 22;
 const TIPI = ['Avventura', 'Libro del Master', 'Atlante', 'PNG e mostri', 'Mappe', 'Materiale per i giocatori', 'Altro'];
 const EDIZ = ['3.5', '5', '5.5', 'Altro'];
 const STATI = ['Da iniziare', 'In corso', 'Conclusa'];
@@ -311,7 +312,7 @@ const home = () => `<main class="band"><header class="testa"><p class="rev">Revi
   ${D.volumi.length ? `<h2 class="sez">Cerca in tutte le avventure</h2>${formCerca('', 'Un nome, un luogo, un mostro…')}` : ''}</main>`;
 const pagSaghe = () => {
   const f = s => Math.max(s.creata, ...volDi(s.id).map(v => Math.max(v.letto, v.aggiunto))), S = [...D.saghe].sort((a, b) => f(b) - f(a));
-  return `<main class="band"><header class="testa"><div class="top"><a class="btn" href="#/">${ic.ind}Inizio</a>${S.length ? `<button class="pri" data-az="nuovaSaga">${ic.piu}Nuova avventura</button>` : ''}</div><p class="sinc" data-sinc="txt" role="status">${sincTxt()}</p></header><section data-arrivi hidden></section><h1 style="margin-bottom:20px">Le avventure</h1>
+  return `<main class="band"><header class="testa"><div class="top"><a class="btn" href="#/">${ic.ind}Inizio</a><div class="row"><button class="oro" data-az="pronte">${ic.libro}Avventure pronte</button>${S.length ? `<button class="pri" data-az="nuovaSaga">${ic.piu}Nuova avventura</button>` : ''}</div></div><p class="sinc" data-sinc="txt" role="status">${sincTxt()}</p></header><section data-arrivi hidden></section><h1 style="margin-bottom:20px">Le avventure</h1>
   ${S.length ? `<div class="shelf">${S.map(s => { const V = volDi(s.id); return `<a class="tome" href="#/avventura/${s.id}">${coper(s, V[0], edTxt(s))}<div class="body"><h3>${esc(s.titolo)}</h3>${s.descr ? `<p class="soft">${esc(s.descr)}</p>` : ''}<ul class="facts"><li>${esc(s.stato)}</li><li>${num(V.length, 'PDF', 'PDF')}</li>${V.length ? `<li>${num(V.reduce((a, v) => a + v.n, 0), 'pagina', 'pagine')}</li>` : ''}${s.livelli ? `<li>Livelli ${esc(s.livelli)}</li>` : ''}</ul><div class="go"><span>Apri avventura</span></div></div></a>`; }).join('')}</div>`
     : `<div class="vuoto"><p>Ancora nessuna avventura. Creane una, poi mettici dentro i suoi PDF.</p><button class="pri" data-az="nuovaSaga">${ic.piu}Crea la prima avventura</button>${Sinc.stato().email ? '' : `<p style="margin-top:18px">Ne hai già su un altro dispositivo?</p><button class="oro" data-az="account">Accedi con Google</button>`}</div>`}</main>`;
 };
@@ -701,6 +702,27 @@ const leggi = async (id, pag, q) => {
   });
 };
 
+/* ---------- avventure pronte ---------- */
+const avvPronte = async () => {
+  let I; try { I = await Pronte.elenco(); } catch (e) { console.error(e); toast('Serve la rete per vedere le avventure pronte.'); return; }
+  const stato = a => { const V = D.volumi.filter(v => chiave(v.titolo) === chiave(a.titolo)); return V.some(v => v.peso === a.peso) ? 'gia' : V.length ? 'nuova' : ''; };
+  const S = I.avventure.map(stato), d = finestra(`<form method="dialog"><h2>Avventure pronte</h2><p class="soft">Scegli quali mettere nel diario. Per aprirle serve la parola d'ordine del Giornale.</p>
+   ${I.avventure.map((a, i) => `<label class="chk"><input type="checkbox" name="a" value="${i}"${S[i] === 'gia' ? '' : ' checked'}><span><b>${esc(a.titolo)}</b><br><span class="soft">${esc(a.descr)}<br>${num(a.pagine, 'pagina', 'pagine')} · ${peso(a.peso)}${S[i] === 'gia' ? ' · già nel diario' : S[i] ? ' · versione aggiornata' : ''}</span></span></label>`).join('')}
+   <label for="pw">Parola d'ordine</label><input id="pw" name="pw" type="password" required autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+   <label class="chk"><input type="checkbox" data-vedi><span>Mostra la parola</span></label>
+   <p class="err" data-e role="alert"></p><div class="barra" data-b hidden><i style="width:0"></i></div><div class="row fine"><button class="pri" data-ok>Prendi</button><button type="button" data-chiudi>Annulla</button></div></form>`);
+  let via = false; d.addEventListener('close', () => via = true); const pw = $('#pw', d), b = $('[data-ok]', d), err = t => $('[data-e]', d).textContent = t;
+  $('[data-vedi]', d).onchange = e => pw.type = e.target.checked ? 'text' : 'password';
+  $('form', d).onsubmit = async e => {
+    e.preventDefault(); err(''); const X = $$('[name=a]:checked', d).map(x => I.avventure[x.value]); if (!X.length) { err('Scegli almeno un\'avventura.'); return; }
+    // comincia dalla più leggera: se la parola è sbagliata lo dice subito
+    const ord = [...X].sort((p, q) => p.peso - q.peso), F = new Map(), tot = X.reduce((s, a) => s + a.peso, 0); let fatto = 0; const barra = $('[data-b]', d); barra.hidden = false; b.disabled = true;
+    try { for (const a of ord) { b.textContent = `Prendo «${a.titolo}»…`; F.set(a.id, await Pronte.prendi(a, I.giri, pw.value.trim(), f => $('i', barra).style.width = (fatto + f * a.peso) / tot * 100 + '%')); fatto += a.peso; if (via) return; } }
+    catch (x) { console.error(x); if (via) return; barra.hidden = true; b.disabled = false; b.textContent = 'Prendi'; err(x.parola ? 'La parola d\'ordine non è giusta. Attenzione a maiuscole e simboli.' : 'Non riesco a scaricare: controlla la rete e riprova.'); return; }
+    d.close(); importa(X.map(a => F.get(a.id)));
+  };
+};
+
 /* ---------- giro delle pagine ---------- */
 let giro = 0;
 const condivisi = async () => { const c = await caches.open('saghe-condivisi'), k = await c.keys(), f = []; for (const r of k) { const x = await c.match(r); f.push(new File([await x.blob()], decodeURIComponent(x.headers.get('x-nome') || 'documento.pdf'), {type: 'application/pdf'})); await c.delete(r); } history.replaceState(null, '', '#/'); await mostra(); if (f.length) importa(f); };
@@ -715,7 +737,7 @@ const mostra = async () => {
 addEventListener('hashchange', async () => { await mostra(); scrollTo(0, 0); });
 addEventListener('pagehide', () => salvaPos(L)); document.addEventListener('visibilitychange', () => { if (document.hidden) salvaPos(L); });
 $('#app').addEventListener('submit', e => { const c = e.target.closest('[data-chiedi]'); if (c) { e.preventDefault(); const q = $('input', c).value.trim(), sid = c.dataset.chiedi; if (!q) return; if (e.submitter && e.submitter.value === 'cerca') { location.hash = '#/cerca?q=' + encodeURIComponent(q) + '&s=' + sid; return; } $('input', c).value = ''; chiediAv(sid, q); return; } const f = e.target.closest('[data-cerca]'); if (!f || e.defaultPrevented) return; e.preventDefault(); const q = $('input', f).value.trim(); if (q) location.hash = '#/cerca?q=' + encodeURIComponent(q) + (f.dataset.cerca ? '&s=' + f.dataset.cerca : ''); });
-$('#app').addEventListener('click', e => { const b = e.target.closest('[data-az]'); if (!b) return; const id = b.dataset.id; if (b.dataset.az === 'spunta') { e.preventDefault(); spunta(b); return; } ({importa: () => $('#scegli').click(), account, ocr: () => chiediOcr(id), rileggi: () => codaOcr([id]), traduci: () => traduciSchede(id, b.dataset.tipo), copia: impostazioni, ripristina: () => $('#scegliCopia').click(), nuovaSaga: () => modSaga(), modSaga: () => modSaga(saga(id)), modVol: () => modVol(vol(id)), nuovaNota: () => modNota(id), modPref: () => modPref(id), mappa: () => apriMappa(b.dataset.k), nuovaMappa: () => nuovaMappa(id), portaTav: () => portaSulTavolo(id, b.dataset.cosa), paginaMappa: () => paginaMappa(id), eMappa: () => cambiaMappa(id, b.dataset.k, {si: 1}), nuovaChat: () => { CHAT.set(id, []); salvaChat(id); disegnaChat(id); }, condividi: () => condividi(id), accetta: () => accetta(id), rifiuta: () => rifiutaArr(id), mostro: () => apriMostro(b.dataset.k), altreIdee: () => pensa(id), claude: () => chiediClaude(id), segnaIdea: () => modNota(id, null, {titolo: 'Spunto', testo: 'Gli eroi: ' + azione + '\n\n' + idee[b.dataset.g][+b.dataset.i].t}, () => {}), gente: () => { gente = b.dataset.g; mostra(); }, altriNomi: () => { pronti = null; mostra(); }, usaNome: () => usaNome(id, +b.dataset.i), nascondi: () => { nascondi = !nascondi; b.closest('.band').classList.toggle('solo', nascondi); b.textContent = nascondi ? 'Mostra tutto' : 'Solo da fare'; b.setAttribute('aria-pressed', nascondi); }, modScheda: () => modScheda(id, b.dataset.tipo, b.dataset.k), nuovaScheda: () => modScheda(id, b.dataset.tipo), modNota: () => { const n = D.note.find(x => x.id === id); modNota(n.sagaId, n); }})[b.dataset.az](); });
+$('#app').addEventListener('click', e => { const b = e.target.closest('[data-az]'); if (!b) return; const id = b.dataset.id; if (b.dataset.az === 'spunta') { e.preventDefault(); spunta(b); return; } ({importa: () => $('#scegli').click(), pronte: avvPronte, account, ocr: () => chiediOcr(id), rileggi: () => codaOcr([id]), traduci: () => traduciSchede(id, b.dataset.tipo), copia: impostazioni, ripristina: () => $('#scegliCopia').click(), nuovaSaga: () => modSaga(), modSaga: () => modSaga(saga(id)), modVol: () => modVol(vol(id)), nuovaNota: () => modNota(id), modPref: () => modPref(id), mappa: () => apriMappa(b.dataset.k), nuovaMappa: () => nuovaMappa(id), portaTav: () => portaSulTavolo(id, b.dataset.cosa), paginaMappa: () => paginaMappa(id), eMappa: () => cambiaMappa(id, b.dataset.k, {si: 1}), nuovaChat: () => { CHAT.set(id, []); salvaChat(id); disegnaChat(id); }, condividi: () => condividi(id), accetta: () => accetta(id), rifiuta: () => rifiutaArr(id), mostro: () => apriMostro(b.dataset.k), altreIdee: () => pensa(id), claude: () => chiediClaude(id), segnaIdea: () => modNota(id, null, {titolo: 'Spunto', testo: 'Gli eroi: ' + azione + '\n\n' + idee[b.dataset.g][+b.dataset.i].t}, () => {}), gente: () => { gente = b.dataset.g; mostra(); }, altriNomi: () => { pronti = null; mostra(); }, usaNome: () => usaNome(id, +b.dataset.i), nascondi: () => { nascondi = !nascondi; b.closest('.band').classList.toggle('solo', nascondi); b.textContent = nascondi ? 'Mostra tutto' : 'Solo da fare'; b.setAttribute('aria-pressed', nascondi); }, modScheda: () => modScheda(id, b.dataset.tipo, b.dataset.k), nuovaScheda: () => modScheda(id, b.dataset.tipo), modNota: () => { const n = D.note.find(x => x.id === id); modNota(n.sagaId, n); }})[b.dataset.az](); });
 $('#app').addEventListener('submit', e => { const f = e.target.closest('[data-spunti]'); if (f) { e.preventDefault(); pensa(f.dataset.id); } });
 $('#app').addEventListener('change', async e => { if (e.target.matches('[data-edz]')) { await scrivi([['saghe', {...saga(e.target.dataset.id), edizione: e.target.value}]]); await carica(); return mostra(); } if (!e.target.matches('[data-punto]')) return; await scrivi([['saghe', {...saga(e.target.dataset.id), punto: e.target.value}]]); await carica(); });
 $('#app').addEventListener('toggle', e => { const k = e.target.dataset && e.target.dataset.k; if (k && !e.target.dataset.auto) aperti[e.target.open ? 'add' : 'delete'](k); }, true);
