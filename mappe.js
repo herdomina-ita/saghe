@@ -66,6 +66,18 @@ export const inPdf = (j, w, h) => {
   const o = new Uint8Array(n); let q = 0; for (const u of P) { o.set(u, q); q += u.length; } return {buf: o.buffer, W, H};
 };
 
+/* il contrario di inPdf: ritrova il JPEG dentro il PDF di una mappa caricata */
+export const daPdf = buf => { const t = new TextDecoder('latin1').decode(new Uint8Array(buf, 0, Math.min(buf.byteLength, 4000))), m = /\/Filter\/DCTDecode\/Length (\d+)>>stream\n/.exec(t); if (!m) return null; const i = m.index + m[0].length, j = new Uint8Array(buf, i, Math.min(+m[1], buf.byteLength - i)); return j.length === +m[1] && j[0] === 0xFF && j[1] === 0xD8 ? j : null; };
+/* zip senza compressione: i JPEG sono già compressi. F = [[nome, byte]] */
+export const zip = F => {
+  const T = Uint32Array.from({length: 256}, (_, i) => { for (let k = 0; k < 8; k++) i = i & 1 ? 0xEDB88320 ^ i >>> 1 : i >>> 1; return i; }), crc = u => { let c = -1; for (let i = 0; i < u.length; i++) c = T[(c ^ u[i]) & 255] ^ c >>> 8; return ~c >>> 0; };
+  const o = new Date(), ora = o.getHours() << 11 | o.getMinutes() << 5 | o.getSeconds() >> 1, giorno = o.getFullYear() - 1980 << 9 | o.getMonth() + 1 << 5 | o.getDate(), P = [], C = []; let n = 0, nc = 0;
+  const testa = (sig, len, f) => { const b = new Uint8Array(len), v = new DataView(b.buffer); v.setUint32(0, sig, true); f(v); return b; };
+  for (const [nome, u] of F) { const q = new TextEncoder().encode(nome), c = crc(u), com = (v, k) => { v.setUint16(k, 20, true); v.setUint16(k + 2, 0x800, true); v.setUint16(k + 6, ora, true); v.setUint16(k + 8, giorno, true); v.setUint32(k + 10, c, true); v.setUint32(k + 14, u.length, true); v.setUint32(k + 18, u.length, true); v.setUint16(k + 22, q.length, true); }, da = n;
+    P.push(testa(0x04034b50, 30, v => com(v, 4)), q, u); n += 30 + q.length + u.length; C.push(testa(0x02014b50, 46, v => { v.setUint16(4, 20, true); com(v, 6); v.setUint32(42, da, true); }), q); nc += 46 + q.length; }
+  return new Blob([...P, ...C, testa(0x06054b50, 22, v => { v.setUint16(8, F.length, true); v.setUint16(10, F.length, true); v.setUint32(12, nc, true); v.setUint32(16, n, true); })], {type: 'application/zip'});
+};
+
 /* trascina, pizzica, rotella, doppio tocco */
 export const muovi = (box, c) => {
   let k = 1, x = 0, y = 0, gi = 0, base = 1; const T = new Map(); let d0 = 0, k0 = 1, ult = 0, mosso = 0;

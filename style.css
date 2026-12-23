@@ -205,3 +205,5 @@ dialog.mappa{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;p
 @media(max-width:520px){.sultav .row,.sultav button{width:100%}}
 button.lk{display:inline;height:auto;min-height:32px;padding:0 4px;border:0;background:none;color:var(--ottone);text-decoration:underline;font-weight:400}
 [data-tav] h4{font-family:"Alegreya SC",Georgia,serif;font-size:21px;color:var(--ottone);margin:18px 0 4px}[data-tav] .row{margin-top:10px}
+.tsaga .cover{position:relative}.cover .scop{position:absolute;right:10px;bottom:10px;background:rgba(23,17,12,.86);z-index:2}
+.copora{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:4px 0 12px}.copora img{width:76px;height:76px;object-fit:cover;object-position:50% 25%;border-radius:8px}
